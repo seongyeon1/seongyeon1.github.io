@@ -1,0 +1,110 @@
+---
+title: "Qwen4-35B-A3B 읽기 — Gated DeltaNet, Sparse Attention, 그리고 20B n-gram 테이블"
+date: "2026-12-05"
+category: "concept"
+tags: ["qwen4", "llm-architecture", "gated-deltanet", "sparse-attention", "moe", "local-llm", "raschka"]
+summary: "Sebastian Raschka의 'Good morning, Qwen4!' 노트를 바탕으로, Qwen4-35B-A3B의 하이브리드 어텐션 구조와 n-gram 테이블이 로컬 추론 속도·메모리에 어떤 트레이드오프를 만드는지 정리한다."
+---
+
+Qwen4-35B-A3B가 공개된 다음 날, Sebastian Raschka가 짧은 노트([Good morning, Qwen4! What a week!](https://sebastianraschka.com/blog/2026/good-morning-qwen4.html))를 올렸다. 글은 짧지만 담긴 메시지는 분명하다.
+
+> 실험적이던 하이브리드 어텐션 설계가 이제 **로컬에서 돌릴 만한 35B 모델**로 내려왔고, 실제로 **4.8배 빠르다.** 대신 메모리는 더 먹는다.
+
+이 글에서는 노트의 수치를 그대로 인용하면서, 그 숫자가 왜 그렇게 나오는지 아키텍처 관점에서 풀어본다.
+
+## 한 줄 요약
+
+| 항목 | 내용 |
+|---|---|
+| 모델 | Qwen4-35B-A3B (MoE, 활성 파라미터 약 3B) |
+| 레이어 구성 | 40개 중 30개 **Gated DeltaNet**, 10개 **Qwen Sparse Attention (QSA)** |
+| 특이점 | 별도의 **20B 파라미터 n-gram 테이블** (코어+임베딩은 약 55B) |
+| 속도 (DGX Spark, Q4_K_M) | 생성 약 55 tok/s vs Qwen3.8-27B 11.5 tok/s → **4.8배** |
+| 메모리 | 피크 32.5 GiB vs 20.2 GiB (Qwen3.8-27B) |
+
+## 1. 구조: "대부분은 선형, 일부만 어텐션"
+
+Qwen4는 Qwen3.6-35B-A3B와 마찬가지로 **40개 레이어 중 30개를 Gated DeltaNet**으로 채운다. 달라진 건 나머지 10개다. 이전 모델은 여기에 full gated attention을 썼고, Qwen4는 **Qwen Sparse Attention(QSA)**으로 바꿨다.
+
+### Gated DeltaNet이 하는 일
+
+일반 softmax 어텐션은 새 토큰을 만들 때마다 지금까지의 모든 토큰(KV cache)을 다시 훑는다. 컨텍스트가 길수록 계산과 메모리가 선형으로 늘어난다.
+
+Gated DeltaNet 같은 **선형 어텐션 / recurrent 계열 레이어**는 과거를 고정 크기의 상태(state)로 압축해 들고 다닌다.
+
+- 새 토큰이 오면 상태를 "delta rule"로 갱신한다 (덮어쓸 부분은 지우고 새 정보를 쓴다).
+- gate가 얼마나 잊을지를 조절한다.
+- 결과적으로 **토큰당 비용이 컨텍스트 길이와 무관하게 거의 일정**하다.
+
+단점은 압축 때문에 "정확히 몇 번째 토큰이 뭐였는지" 같은 정밀한 검색에 약하다는 점이다. 그래서 이런 모델은 일부 레이어에 진짜 어텐션을 남겨서 그 약점을 보완한다.
+
+### QSA: 남겨둔 어텐션마저 가볍게
+
+Qwen4는 그 "남겨둔 10개" 마저 full attention이 아니라 sparse attention으로 바꿨다. 모든 과거 토큰이 아니라 골라낸 일부에만 주의를 주니, 롱컨텍스트에서의 비용이 더 줄어든다.
+
+Raschka에 따르면 이 조합은 Qwen3.8-Flash-Next(125B)에서 먼저 쓰였던 실험적 설계다. Qwen4는 이를 **35B 크기의 콤팩트 모델**로 가져왔다는 데 의미가 있다.
+
+> 참고: 위치 정보 관점에서도 흥미롭다. Raschka의 [positional embedding 글](https://magazine.sebastianraschka.com/p/understanding-positional-embeddings)에 따르면 2026년 모델은 RoPE를 일부 레이어에서만 쓰거나 recurrent 레이어와 섞는 추세인데, Qwen4는 그 흐름의 대표 사례다.
+
+## 2. "35B"라는 숫자의 함정: 20B n-gram 테이블
+
+Raschka가 짚은 중요한 포인트는 이름의 35B가 **약간 오해를 부른다**는 것이다.
+
+- Qwen4에는 **20B 파라미터짜리 n-gram 테이블**이 따로 있다.
+- 코어 모델 + 임베딩만 따져도 약 55B에 이른다.
+
+n-gram 테이블은 자주 나오는 토큰 조합에 대한 정보를 거대한 lookup 테이블로 들고 있다가, 해당 조합이 나오면 행(row)을 꺼내 쓰는 구조로 이해하면 된다. 계산(FLOPs)은 거의 들지 않지만 **메모리는 그대로 차지**한다. 즉, "연산은 3B급, 저장은 그보다 훨씬 큼"이 된다.
+
+## 3. 실측: 빠르지만 무겁다
+
+Raschka는 DGX Spark에서 llama.cpp, 8K 컨텍스트, 4-bit(Q4_K_M) 조건으로 비교했다.
+
+### Qwen4 vs Qwen3.8-27B (dense)
+
+- 생성 속도: **약 55 tok/s vs 11.5 tok/s → 4.8배**
+- 프롬프트 처리: **2.5배** 빠름
+- 피크 RAM: **32.5 GiB vs 20.2 GiB**
+
+빠른 이유는 두 가지가 겹친 결과다.
+
+1. **MoE**라서 토큰당 활성 파라미터가 약 3B뿐이다 (dense 27B는 매번 27B 전부를 계산).
+2. 대부분 레이어가 **선형/희소 어텐션**이라 컨텍스트가 늘어도 비용이 덜 늘어난다.
+
+### Qwen4 vs Qwen3.6-35B-A3B (n-gram 테이블 없음)
+
+| 모델 | 로드 후 대기 | 추론 피크 |
+|---|---|---|
+| Qwen4-35B-A3B | 32.0 GiB | 32.5 GiB |
+| Qwen3.6-35B-A3B | 20.4 GiB | 20.8 GiB |
+
+같은 35B-A3B인데 Qwen4가 약 **12 GiB 더** 쓴다. 그리고 이 차이는 프롬프트를 보내기 전부터 이미 있다. 즉, 추론 중 KV cache가 아니라 **로드된 가중치 자체**의 차이이고, 대부분이 n-gram 테이블이다.
+
+## 4. 해법: n-gram 테이블은 SSD에 두기 (lazy mode)
+
+n-gram 테이블은 "필요한 행만 그때그때 꺼내 쓰는" 구조라, 전부 RAM에 올려둘 필요가 없다. Raschka는 llama.cpp의 `--lazy-mode on`으로 테이블을 SSD에 두고 필요한 행만 읽게 했다.
+
+| 지표 | Lazy off | Lazy on | 변화 |
+|---|---|---|---|
+| 대기 RAM | 32.0 GiB | 21.2 GiB | −10.8 |
+| 추론 피크 RAM | 32.7 GiB | 21.8 GiB | −10.9 |
+| 생성 (512 토큰 입력) | 57.5 tok/s | 54.7 tok/s | −5.0% |
+| 생성 (4,096 토큰 입력) | 56.8 tok/s | 54.8 tok/s | −3.5% |
+
+(6회 warm run의 중앙값, 256토큰 생성 기준)
+
+**메모리 약 11 GiB를 아끼면서 속도는 3.5~5%만 손해**다. 결과적으로 Qwen3.6-35B-A3B와 비슷한 메모리로 n-gram 테이블의 이점을 챙길 수 있다. 로컬 추론에서는 거의 공짜에 가까운 트레이드오프다.
+
+## 5. 실무 관점에서 정리
+
+- **로컬 모델 선택 기준이 바뀐다.** "파라미터 수 = 메모리 = 속도"의 공식이 깨졌다. 활성 파라미터(연산), 저장 파라미터(메모리), 어텐션 종류(롱컨텍스트 비용)를 따로 봐야 한다.
+- **메모리 예산이 빡빡하면 lazy mode를 기본으로 고려**할 만하다. SSD가 빠른 머신이라면 손해가 미미하다.
+- **하이브리드 어텐션이 주류로 내려오고 있다.** 실험용 대형 모델(Flash-Next)에서 검증된 구조가 반년 안에 35B 실사용 모델로 내려왔다. 에이전트처럼 긴 컨텍스트를 오래 굴리는 워크로드에서 이 구조의 이점은 더 커진다.
+- 다만 이건 **공개 하루 차이의 단일 머신 실측**이다. 품질(벤치마크)과 정밀 검색 능력은 별도로 확인해야 한다.
+
+Raschka는 Qwen4가 DGX Spark에서 자신의 다음 "daily driver"가 될 수도 있다고 했다. 속도 4.8배, 메모리는 lazy mode로 상쇄. 로컬 LLM을 쓰는 입장에서 충분히 설득력 있는 이유다.
+
+## 참고
+
+- Sebastian Raschka, [Good morning, Qwen4! What a week!](https://sebastianraschka.com/blog/2026/good-morning-qwen4.html) (2026-12-04)
+- Sebastian Raschka, [LLM Architecture Gallery](https://sebastianraschka.com/llm-architecture-gallery/)
+- Sebastian Raschka, [Understanding Positional Embeddings in Modern LLMs](https://magazine.sebastianraschka.com/p/understanding-positional-embeddings)
