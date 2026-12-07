@@ -10,6 +10,12 @@ import { formatDateShort, formatDateTime } from "@/lib/date";
 import type { Category } from "@/types/post";
 
 const categoryMeta: Record<Category, { label: string; icon: string; tone: string; stripe: string }> = {
+  research: {
+    label: "연구 테마",
+    icon: "M9 3h6m-5 0v6l-5 9a2 2 0 002 3h10a2 2 0 002-3l-5-9V3M8 15h8",
+    tone: "from-cyan-500/15 to-cyan-500/0 text-cyan-700 dark:text-cyan-400",
+    stripe: "from-cyan-500/40 via-teal-500/40 to-cyan-500/40",
+  },
   concept: {
     label: "Concept",
     icon: "M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253",

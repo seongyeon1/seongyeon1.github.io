@@ -1,0 +1,56 @@
+---
+title: "The First to Know — 첫 토큰 logit만으로 읽어내는 숨은 신호"
+date: "2026-12-08"
+category: "research"
+tags: ["VLM", "Probing", "Adaptive Routing", "Research"]
+summary: "레이어별 Probe 연구에 필요한 출력 분포 기준선과, 데이터 편향·생성 제어의 한계를 읽는다."
+series: "VLM 내부 표현과 적응형 라우팅"
+seriesOrder: 5
+---
+
+> 이 글의 ‘필자 판단·제안’은 AI 보조 분석이며 논문 저자의 결론과 구분한다.
+
+
+[연구 테마 모아보기](/research/) · [전체 연구 지도](/blog/2026-12-08-vlm-research-map/)
+
+
+<Paper title="The First to Know: How Token Distributions Reveal Hidden Knowledge in Large Vision-Language Models?" authors="Qinyu Zhao et al." year="2024" venue="arXiv" arxiv="2403.09037" />
+
+**내부를 복잡하게 들여다보기 전에, 출력 분포를 읽는 단순한 기준선부터 이겨야 한다.**
+
+분석본: [PDF v2](https://arxiv.org/pdf/2403.09037v2). 쪽은 PDF 순서이며 결과는 저자 보고값이다.
+
+## 문제·방법·읽을 대상
+
+모델이 부적절한 질문에 답하더라도 첫 토큰의 logit에는 이를 구별할 신호가 남을 수 있다. 첫 출력 분포에 선형 분류기를 학습하고 답변 불가능성·기만 질문 등을 판별한다. **레이어별 hidden-state Probe의 비교군을 설계하는 연구자**가 읽을 만하다. [p.5](https://arxiv.org/pdf/2403.09037v2#page=5)
+
+## Table 1: 무엇이 개선되는가
+
+행은 모델·프롬프트·Probe 적용 여부, 열은 데이터셋별 지표다. LLaVA-13B, OE 프롬프트, VizWiz 부분을 발췌했다. [p.8](https://arxiv.org/pdf/2403.09037v2#page=8)
+
+| 방법 | ACC | AUC |
+| --- | --- | --- |
+| 원래 출력 기반 | 71.50 | 62.00 |
+| Linear Probe | 84.37 | 90.96 |
+
+발췌 조건에서는 Probe가 높다. 그러나 측정 대상은 해당 판별 과제다. **일반적인 이미지 질의응답 정확도가 이만큼 개선됐다는 뜻은 아니다.**
+
+## Figure 4: 판별과 제어의 간격
+
+Probe 결과로 응답 시작 템플릿을 바꾼 사례를 비교한다. 거절 문구 뒤에 부적절한 내용이 이어지거나 잘못된 이유를 설명하는 예시에 주목하자. 저자도 이러한 실패를 보여준다. [p.11](https://arxiv.org/pdf/2403.09037v2#page=11)
+
+## 주장·근거·한계
+
+**저자 주장:** 첫 logit에 유용한 판별 신호가 있다. **필자 판단:** 위 과제에서 신호의 존재에는 직접적인 근거가 있지만, 올바른 설명이나 안정적인 생성 제어까지 보장하지 않는다.
+
+**저자 명시:** 지도 학습 데이터가 필요하고, 실험은 선형 분류에 한정되며, 단일 모달리티만으로 풀리는 데이터 편향을 줄여야 한다. [p.14](https://arxiv.org/pdf/2403.09037v2#page=14)
+
+## 숫자 감사와 후속 설계
+
+네 값은 Table 1의 LLaVA-13B/OE 두 행과 VizWiz ACC·AUC 열을 대조했다. 추가 계산은 없다.
+
+**필자 제안:** hidden-state Probe와 비교할 때 입력·정답 라벨·학습 분할을 동일하게 고정하자. logit 차원은 어휘 크기와 연결되므로 파라미터 수나 학습 표본 수의 차이도 기록해야 한다. ‘선형’이라는 이름만 같다고 같은 난도의 분류기는 아니다.
+
+선택한 레이어가 이미 거의 모든 계산을 마친 뒤라면 첫 logit 기준선보다 시스템상 이점이 작을 수 있다. 따라서 예측 품질과 신호를 얻기까지의 비용을 함께 보고, 출력 분포보다 중간층을 쓰는 이유를 실험으로 설명하자. 이 후속 설계는 아직 실행하지 않았다.
+
+다음은 시스템 평가 틀인 [VL-RouterBench](/blog/2026-12-08-vlm-routerbench/)다.

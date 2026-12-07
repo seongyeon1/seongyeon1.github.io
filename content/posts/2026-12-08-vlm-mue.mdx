@@ -1,0 +1,56 @@
+---
+title: "MuE — Early Exit의 50% 절감은 무엇을 측정했을까?"
+date: "2026-12-08"
+category: "research"
+tags: ["VLM", "Probing", "Adaptive Routing", "Research"]
+summary: "encoder와 decoder의 깊이를 함께 조절하는 방법, 그리고 expected time reduction과 실측 지연시간의 차이."
+series: "VLM 내부 표현과 적응형 라우팅"
+seriesOrder: 4
+---
+
+> 이 글의 ‘필자 판단·제안’은 AI 보조 분석이며 논문 저자의 결론과 구분한다.
+
+
+[연구 테마 모아보기](/research/) · [전체 연구 지도](/blog/2026-12-08-vlm-research-map/)
+
+
+<Paper title="You Need Multiple Exiting: Dynamic Early Exiting for Accelerating Unified Vision Language Model" authors="Shengkun Tang et al." year="2023" venue="CVPR" arxiv="2211.11152" />
+
+**계산을 덜 했다는 주장과 사용자가 덜 기다렸다는 주장은 같지 않다.**
+
+분석본: [PDF v2](https://arxiv.org/pdf/2211.11152v2). 쪽은 PDF 순서이며 결과는 저자 보고값이다.
+
+## 문제·방법·읽을 대상
+
+decoder만 일찍 끝내면 encoder의 계산은 남는다. MuE는 모달리티를 분리하고 레이어 간 유사도를 이용해 encoder·decoder 모두의 깊이를 조절한다. 레이어별 task loss로 얕은 표현의 성능을 보완한다. **VLM 동적 깊이와 Early Exit를 연구하는 사람**에게 유용하다. [p.3–5](https://arxiv.org/pdf/2211.11152v2#page=3)
+
+Figure 2에서는 이미지·텍스트 경로와 decoder의 종료 지점을 비교하자. 메시지는 모든 모달리티를 같은 깊이로 계산할 필요는 없다는 것이다. [p.4](https://arxiv.org/pdf/2211.11152v2#page=4)
+
+## Table 1: 성능과 절감의 교환
+
+행은 방법, 열은 과제별 성능·절감 지표다. [p.6](https://arxiv.org/pdf/2211.11152v2#page=6)
+
+| 방법 | SNLI-VE Test 정확도 | Expected time reduction |
+| --- | --- | --- |
+| OFA Base | 89.2 | 기준 |
+| MuE | 88.5 | 50% |
+
+정확도 최고는 기준 모델이며 MuE는 일부 성능을 교환한다. **절감값은 실제 시간을 재서 얻은 50%가 아니다.** 식 (14)는 encoder·decoder 사용 레이어 비율에서 expected time reduction을 정의한다. 같은 페이지의 정의를 표와 함께 읽어야 한다.
+
+## 주장과 근거의 강도
+
+**저자 주장:** 적은 계산으로 성능을 상당 부분 유지한다. **필자 판단:** 해당 OFA 설정의 레이어 사용량과 과제 성능 근거는 있다. 최신 decoder-only VLM의 실서비스 가속 근거로 바로 일반화할 수는 없다.
+
+**저자가 서술한 제약:** 너무 이르게 종료하면 성능 손실이 커진다. [p.7](https://arxiv.org/pdf/2211.11152v2#page=7) 독립된 Limitations 절은 확인하지 못했으며, 이 내용을 보편적 한계 목록으로 확대하지 않는다.
+
+## 숫자 감사
+
+89.2·88.5는 Table 1의 SNLI-VE/Test 열, 50%는 같은 블록의 Ours/Time 셀이다. **필자 계산:** 정확도 차이는 89.2 − 88.5 = 0.7퍼센트포인트다. 상대 감소율과 혼동하지 않는다.
+
+## 다음 실험 — 필자의 제안
+
+먼저 속도 목표를 정의하자. 최초 토큰까지 걸리는 시간, 출력 생성 속도, 요청 전체 지연시간은 서로 다른 지표다. 같은 출력 길이와 하드웨어에서 측정하지 않으면 종료 정책의 기여를 분리하기 어렵다.
+
+분기 때문에 batch가 잘게 나뉘면 계산량 감소가 처리량 증가로 이어지지 않을 수 있다. 또한 토큰마다 종료 깊이가 바뀌는 구현은 KV cache 정합성을 점검해야 한다. 먼저 일정한 깊이의 기준선을 만들고 그 위에 동적 정책을 비교하는 편이 원인 분석에 유리하다. 이 실험은 아직 수행하지 않았다.
+
+다음은 가벼운 출력 신호 기준선인 [The First to Know](/blog/2026-12-08-vlm-first-to-know/)다.

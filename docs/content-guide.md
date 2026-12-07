@@ -154,3 +154,10 @@ def scaled_dot_product_attention(Q, K, V):
 5. 결과 및 회고
 6. GitHub 링크
 ```
+
+## 연구 테마 (research)
+
+연관 논문과 연구 질문을 묶는 글은 `category: "research"`를 사용한다.
+같은 테마에는 동일한 `series`와 읽는 순서인 `seriesOrder`를 지정한다.
+`/research/`에서 테마별로 모아 보며, 개요 글을 `seriesOrder: 0`으로 둔다.
+논문별 글에는 분석한 PDF 버전·쪽 번호, 주장과 근거, 저자 한계와 필자 해석, 수치의 표·셀 출처를 구분한다. 재현하지 않은 실험은 저자 보고값으로 표시한다.

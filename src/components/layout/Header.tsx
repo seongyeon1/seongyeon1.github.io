@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 const navItems = [
   { href: "/blog", label: "Blog" },
   { href: "/series", label: "Series" },
+  { href: "/research", label: "연구 테마" },
 ];
 
 const SunIcon = ({ className }: { className?: string }) => (

@@ -1,6 +1,10 @@
 import type { Category } from "@/types/post";
 
 const categoryConfig: Record<Category, { label: string; color: string }> = {
+  research: {
+    label: "연구 테마",
+    color: "bg-cyan-50 text-cyan-700 ring-1 ring-cyan-500/20 dark:bg-cyan-900/20 dark:text-cyan-400 dark:ring-cyan-400/20",
+  },
   concept: {
     label: "Concept",
     color: "bg-blue-50 text-blue-600 ring-1 ring-blue-500/20 dark:bg-blue-900/20 dark:text-blue-400 dark:ring-blue-400/20",
