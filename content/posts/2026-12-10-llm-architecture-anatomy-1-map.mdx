@@ -1,0 +1,149 @@
+---
+title: "LLM 아키텍처 해부 1주차 — GPT-2에서 2026년 모델까지, 전체 지도 그리기"
+date: "2026-12-10"
+category: "concept"
+tags: ["llm-architecture", "gqa", "mla", "moe", "gated-deltanet", "sparse-attention", "raschka"]
+summary: "최신 LLM 구조를 이해하기 위한 8주 과정의 1주차. GPT-2를 기준점으로 삼아 2026년 12월 공개 모델 5개를 비교하며, 무엇이 그대로이고 무엇이 바뀌었는지 전체 지도를 그린다."
+series: "LLM 아키텍처 해부"
+seriesOrder: 1
+---
+
+새 모델이 나올 때마다 "Sparse Attention", "Gated DeltaNet", "shared expert", "partial RoPE" 같은 단어가 쏟아진다. 하나씩 찾아 읽으면 금방 길을 잃는다. 그래서 이 시리즈는 **지도부터 그리고, 축별로 파고드는** 순서로 간다.
+
+| 주차 | 주제 |
+|---|---|
+| **1** | **전체 지도 (이번 글)** |
+| 2 | 어텐션 변형: GQA, MLA, Sliding Window |
+| 3 | 위치 정보: RoPE, partial RoPE, NoPE |
+| 4 | MoE: 라우팅, shared expert |
+| 5 | 하이브리드: Gated DeltaNet, Mamba |
+| 6 | 기타: 정규화, KV 공유, 레이어 반복, n-gram 테이블 |
+| 7 | 직접 구현: GPT-2 → Llama → Qwen3 |
+| 8 | 실측: 속도·메모리·KV cache |
+
+주요 출처는 Sebastian Raschka의 [The Big LLM Architecture Comparison](https://magazine.sebastianraschka.com/p/the-big-llm-architecture-comparison)과 [LLM Architecture Gallery](https://sebastianraschka.com/llm-architecture-gallery/)다. 모델 수치는 2026-12-10 기준 갤러리 카드에서 가져왔다.
+
+## 1. 의외의 출발점: 뼈대는 거의 그대로다
+
+Raschka는 비교 글을 이렇게 시작한다. GPT-2(2019)와 DeepSeek V3·Llama 4(2024~2025)를 나란히 놓으면 **구조가 놀랄 만큼 비슷하다.**
+
+여전히 모든 모델은 같은 뼈대를 공유한다.
+
+```
+토큰 임베딩 → [ 토큰 믹서(어텐션 계열) → FFN ] × N 블록 → 출력 헤드
+              (각 블록에 정규화 + residual 연결)
+```
+
+바뀐 것은 이 뼈대 안의 **부품**이다. 그래서 모델 구조를 이해한다는 건 결국 "어느 부품을 무엇으로 갈아 끼웠고, 왜 그랬나"를 읽는 일이다.
+
+## 2. GPT-2 이후 "기본값"이 된 변화
+
+2025년까지 거의 모든 모델이 받아들인 변화부터 정리한다. 2026년 모델을 읽을 때는 이게 출발선이다.
+
+| 부품 | GPT-2 (2019) | 현재 기본값 | 이유 |
+|---|---|---|---|
+| 위치 정보 | 학습된 절대 위치 임베딩 | **RoPE** | 상대 거리를 어텐션 안에서 반영, 컨텍스트 확장에 유리 |
+| 어텐션 | Multi-Head Attention | **GQA** | 여러 query head가 K/V를 공유 → KV cache 절감 |
+| 정규화 | LayerNorm | **RMSNorm** (+ QK-Norm) | 더 단순하고, 학습 안정성 향상 |
+| 활성화 | GELU | **SwiGLU** | 같은 비용 대비 성능 향상 |
+| FFN | dense | **MoE** (대형 모델) | 전체 파라미터는 키우고 토큰당 연산은 유지 |
+
+예를 들어 2026년 12월 공개된 OpenEuroLLM **Prelude(9B)**는 Qwen3 구조를 그대로 따르는 dense 모델이다. GQA(query 32, KV 8), QK-Norm, SwiGLU로 구성돼 있다. 이게 지금의 "교과서적인 표준형"이다.
+
+## 3. 2026년 모델 5개로 보는 현재 지형
+
+이제 표준형에서 얼마나 벗어나는지를 보자. 같은 주에 공개된 모델 중 성격이 다른 5개를 골랐다.
+
+| 모델 | 규모 (전체/활성) | 토큰 믹서 | 레이어 구성 | KV cache/토큰 |
+|---|---|---|---|---|
+| **Prelude 9B** | 9.1B dense | GQA + QK-Norm | 36 GQA | 144 KiB |
+| **Amazon Ergo** | 1.1T / 55B | GQA, sliding window + global | 48 local + 16 global | 256 KiB |
+| **Qwen4 35B-A3B** | 35B / 3B (+20B n-gram) | Gated DeltaNet + Qwen Sparse Attention | 30 DeltaNet + 10 QSA | 20.6 KiB |
+| **MiniMax M4** | 2.74T / 66B | MiniMax Sparse Attention 2 | 68 MSA2 | 38.25 KiB |
+| **GLM-5.4** | ~750B | MLA + DeepSeek Sparse Attention | 78개 레이어 중 28개를 두 번 실행 | 93 KiB (추정) |
+
+한 줄씩 읽어보면 각 모델이 다른 문제를 풀고 있다.
+
+- **Prelude:** 표준형. 비교 기준점으로 쓰기 좋다.
+- **Amazon Ergo:** 512토큰 sliding window 레이어 3개당 global 레이어 1개. local 레이어는 RoPE, global 레이어는 **NoPE**(위치 인코딩 없음)를 쓴다. 대신 KV cache는 가장 크다.
+- **Qwen4:** 어텐션 대부분을 **선형 계열(Gated DeltaNet)**로 바꾸고, 남은 어텐션도 sparse로 바꿨다. KV cache가 Prelude의 1/7 수준이다.
+- **MiniMax M4:** 모든 레이어가 sparse attention이다. 쿼리마다 16토큰짜리 블록 128개만 골라서 본다. 2.74T 모델인데 KV cache는 38 KiB에 그친다.
+- **GLM-5.4:** 중간 레이어 27~54를 **두 번 돌린다.** 서로 다른 레이어 78개로 토큰당 106번의 레이어 연산을 한다. 파라미터를 늘리지 않고 깊이를 늘리는 방식이다.
+
+## 4. 지도에서 보이는 네 가지 큰 흐름
+
+위 비교를 정리하면 2026년 아키텍처 경쟁은 네 축에서 벌어지고 있다.
+
+### ① KV cache 줄이기 — 가장 뜨거운 전장
+
+컨텍스트가 1M 토큰이 기본이 되면서, 토큰당 KV cache 크기가 곧 서빙 비용이다.
+
+- **GQA:** K/V head 수 줄이기 (표준)
+- **MLA:** K/V를 저차원으로 압축해서 저장 (DeepSeek 계열, GLM, Tencent Hy4)
+- **Sliding window:** 대부분 레이어는 최근 토큰만 보기 (Ergo, Marin, Inkling)
+- **Sparse attention:** 골라낸 일부 토큰만 보기 (MiniMax, DeepSeek Sparse Attention 계열)
+- **선형/recurrent 레이어:** KV cache 대신 고정 크기 상태 (Qwen4, GigaChat 4, Olmicro)
+
+→ 2주차(어텐션)와 5주차(하이브리드)에서 다룬다.
+
+### ② MoE는 이제 대형 모델의 기본
+
+갤러리의 대형 모델은 거의 모두 MoE다. 차이는 세부 설계에 있다.
+
+- 전문가 수: 128 ~ 512개
+- 토큰당 활성: 보통 8개 + **shared expert 1개**
+- 활성 비율: 2~7% 수준 (MiniMax M4는 2.4%)
+- 첫 1~4개 레이어는 dense FFN으로 두는 경우가 많다
+
+DeepSeek V3의 예가 기준점이다. 전문가 256개, 전체 671B인데 토큰당 9개 전문가(shared 1 + 라우팅 8)만 써서 활성은 37B다.
+
+→ 4주차에서 다룬다.
+
+### ③ 위치 정보가 다양해졌다
+
+RoPE가 여전히 주류지만, **레이어마다 다르게** 쓰는 모델이 늘었다.
+
+- local 레이어는 RoPE, global 레이어는 NoPE (Ergo, Marin)
+- head 차원의 일부만 회전하는 partial RoPE (Marin, DR-Tulu2)
+- 학습된 상대 위치 bias (Inkling)
+- 아예 위치 인코딩 없이 학습 (Olmicro)
+
+→ 3주차에서 다룬다.
+
+### ④ 파라미터 밖에서 용량 늘리기
+
+파라미터 수를 늘리지 않거나, 연산 없이 용량을 늘리는 새 시도들이다.
+
+- **레이어 반복:** GLM-5.4, Inkling 2 Mini (중간 레이어를 여러 번 실행)
+- **n-gram / Engram 테이블:** Qwen4(20B), Tencent Hy4-flash(63.5B). 연속 토큰 조합의 벡터를 lookup으로 꺼내 쓴다. 연산은 거의 없고 메모리만 차지한다.
+- **Hyper-Connections:** residual 스트림을 여러 갈래로 늘리기 (ERNIE 5.5, Tencent Hy4)
+
+→ 6주차에서 다룬다.
+
+## 5. 새 모델을 읽는 체크리스트
+
+이 지도를 들고 있으면, 새 모델이 나왔을 때 아래 질문 6개로 구조를 빠르게 분류할 수 있다.
+
+1. **dense인가, MoE인가?** MoE면 전체/활성 파라미터와 전문가 수는?
+2. **토큰 믹서는?** full / sliding window / sparse / 선형(recurrent) 중 무엇을 어떤 비율로 섞었나?
+3. **K/V는 어떻게 줄였나?** GQA의 KV head 수, 또는 MLA 압축 차원은?
+4. **위치 정보는?** 레이어별로 RoPE / partial RoPE / NoPE 중 무엇인가?
+5. **토큰당 KV cache는?** 컨텍스트 길이와 곱하면 서빙 비용이 보인다.
+6. **이상한 부품이 있나?** 레이어 반복, n-gram 테이블, Hyper-Connections, MTP 헤드 등.
+
+Raschka 갤러리 카드가 정확히 이 항목들로 구성돼 있다. 그러니 1주차 과제는 단순하다.
+
+## 6. 1주차 과제
+
+- [ ] [LLM Architecture Gallery](https://sebastianraschka.com/llm-architecture-gallery/)에서 관심 있는 모델 5개를 골라, 위 체크리스트 6개 항목으로 표를 만든다.
+- [ ] [The Big LLM Architecture Comparison](https://magazine.sebastianraschka.com/p/the-big-llm-architecture-comparison)의 DeepSeek V3(MLA, MoE)와 OLMo 2(정규화 위치, QK-Norm) 섹션을 읽는다.
+- [ ] 갤러리의 [KV cache 계산 설명](https://sebastianraschka.com/llm-architecture-gallery/kv-cache-calculations/)을 보고, Prelude 9B의 144 KiB가 어떻게 나오는지 직접 계산해 본다.
+
+다음 주에는 ①번 축의 출발점인 **어텐션 변형(MHA → GQA → MLA → Sliding Window)**을 KV cache 계산과 함께 파고든다.
+
+## 참고
+
+- Sebastian Raschka, [The Big LLM Architecture Comparison](https://magazine.sebastianraschka.com/p/the-big-llm-architecture-comparison)
+- Sebastian Raschka, [LLM Architecture Gallery](https://sebastianraschka.com/llm-architecture-gallery/) (2026-12-10 기준)
+- Sebastian Raschka, [Understanding Positional Embeddings in Modern LLMs](https://magazine.sebastianraschka.com/p/understanding-positional-embeddings)
+- 이전 글: [Qwen4-35B-A3B 읽기](/blog/2026-12-05-qwen4-gated-deltanet-sparse-attention-ngram/)
