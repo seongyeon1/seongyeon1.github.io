@@ -1,0 +1,146 @@
+---
+title: "LLM 아키텍처 해부 2주차 — 어텐션 변형: MHA → GQA → MLA → Sliding Window, KV cache로 읽기"
+date: "2026-12-10T14:00:00+09:00"
+category: "concept"
+tags: ["llm-architecture", "attention", "kv-cache", "gqa", "mqa", "mla", "sliding-window", "raschka"]
+summary: "어텐션 변형은 결국 KV cache를 어떻게 줄일 것인가의 역사다. MHA, MQA, GQA, MLA, Sliding Window를 같은 계산식 하나로 비교하고, 실제 모델 수치로 직접 계산해 본다."
+series: "LLM 아키텍처 해부"
+seriesOrder: 2
+---
+
+[1주차](/blog/2026-12-10-llm-architecture-anatomy-1-map/)에서 2026년 아키텍처 경쟁의 가장 뜨거운 전장이 **KV cache 줄이기**라고 정리했다. 이번 주는 그 출발점인 어텐션 변형을 다룬다.
+
+결론부터 말하면, 이번 주 내용은 **식 하나**로 정리된다.
+
+```
+KV cache / 토큰 = 레이어 수 × KV head 수 × head 차원 × 2 (K와 V) × 바이트 수
+```
+
+MHA, MQA, GQA, MLA, Sliding Window는 모두 이 식의 **어느 항을 줄이느냐**의 차이다.
+
+## 0. 왜 KV cache인가
+
+LLM은 토큰을 하나씩 생성한다. 새 토큰을 만들 때마다 이전 모든 토큰의 Key와 Value가 필요하다. 매번 다시 계산하면 낭비이므로 저장해 두는데, 이게 **KV cache**다.
+
+문제는 크기다. 토큰 수에 비례해서 커지고, 동시 사용자 수만큼 곱해진다. 컨텍스트 1M 토큰이 기본이 된 지금은 **모델 가중치보다 KV cache가 GPU 메모리를 더 먹는** 일이 흔하다. 그래서 KV cache 크기가 곧 서빙 비용이자 최대 컨텍스트 길이다.
+
+## 1. MHA (Multi-Head Attention) — 출발점
+
+원조 Transformer와 GPT-2의 방식이다. head마다 자기만의 Q, K, V를 가진다.
+
+- query head 32개 → K head 32개, V head 32개
+- 표현력은 가장 풍부하지만, KV cache도 가장 크다.
+
+## 2. MQA (Multi-Query Attention) — 극단적 공유
+
+모든 query head가 **K/V 한 벌만** 공유한다. KV cache가 head 수만큼 줄어든다. 대신 품질 저하가 생길 수 있어서 대형 모델의 표준이 되지는 못했다. (다만 2026년 MiniMax M4처럼 sparse attention과 결합해 다시 쓰이는 사례도 있다.)
+
+## 3. GQA (Grouped-Query Attention) — 현재 표준
+
+MHA와 MQA의 중간이다. query head를 몇 개 그룹으로 나누고, **그룹마다 K/V 한 벌**을 공유한다.
+
+```
+query head:  1 2 3 4 | 5 6 7 8 | ...
+K/V head:      KV₁   |   KV₂   | ...   (그룹 크기 4)
+```
+
+Raschka 정리에 따르면 GQA는 원 논문과 Llama 2 논문의 ablation에서 **MHA와 비슷한 모델 성능**을 보이면서 KV cache와 메모리 대역폭을 크게 줄였다. 그래서 Llama 이후 대부분의 모델이 채택했다.
+
+### 직접 계산해 보기: Prelude 9B
+
+1주차 과제였던 계산이다. OpenEuroLLM Prelude(9B)는 36개 레이어, query head 32개, KV head 8개, hidden 4,096이다. 그러면 head 차원은 4,096 / 32 = 128이다. bf16은 2바이트다.
+
+| 방식 | KV head 수 | 계산 | KV cache / 토큰 |
+|---|---|---|---|
+| MHA였다면 | 32 | 36 × 32 × 128 × 2 × 2 B | **576 KiB** |
+| **GQA (실제)** | 8 | 36 × 8 × 128 × 2 × 2 B | **144 KiB** ✅ 갤러리 수치와 일치 |
+| MQA였다면 | 1 | 36 × 1 × 128 × 2 × 2 B | **18 KiB** |
+
+128K 토큰 컨텍스트라면 GQA 기준 사용자 1명당 144 KiB × 131,072 ≈ **18 GiB**다. MHA였다면 72 GiB다. GQA가 왜 표준이 됐는지 숫자로 보인다.
+
+## 4. MLA (Multi-Head Latent Attention) — 공유 대신 압축
+
+DeepSeek-V2가 도입하고 V3에서 유명해진 방식이다. GQA가 **head 수**를 줄인다면, MLA는 **저장하는 벡터 자체를 압축**한다.
+
+1. K와 V를 작은 latent 벡터 하나로 압축해서 그것만 KV cache에 저장한다.
+2. 어텐션 계산 시점에 원래 크기로 다시 projection한다.
+3. 행렬 곱이 하나 늘어나는 대신 메모리를 크게 아낀다.
+
+(query도 압축하지만, 그건 학습 때만이다.)
+
+흥미로운 점은 성능이다. Raschka가 인용한 DeepSeek-V2 논문 ablation에서는 **GQA는 MHA보다 약간 나빴고, MLA는 오히려 MHA보다 좋았다.** DeepSeek이 구현이 더 복잡한 MLA를 고른 이유다.
+
+### 직접 계산해 보기: DeepSeek V3
+
+DeepSeek V3는 61개 레이어이고, 레이어마다 압축된 KV latent(512차원)와 RoPE용 key(64차원)만 저장한다.
+
+| 방식 | 레이어당 저장량 | KV cache / 토큰 |
+|---|---|---|
+| **MLA (실제)** | 512 + 64 = 576 값 | 61 × 576 × 2 B ≈ **68.6 KiB** |
+| 같은 구조를 MHA로 | 128 head × (K 192 + V 128) = 40,960 값 | 61 × 40,960 × 2 B ≈ **4.8 MiB** |
+
+671B짜리 모델인데 KV cache는 9B짜리 GQA 모델(Prelude, 144 KiB)의 절반 이하다. 2026년에도 GLM-5.4, Tencent Hy4, Kimi K3 같은 대형 모델이 MLA를 쓰는 이유다.
+
+## 5. Sliding Window Attention — 레이어 수 항을 줄이기
+
+앞의 방식들은 **토큰당** 크기를 줄였다. Sliding Window는 **저장할 토큰 수**를 줄인다.
+
+- 일반(global) 어텐션: 모든 이전 토큰을 본다.
+- Sliding window(local) 어텐션: 최근 W개 토큰만 본다. 그 이전 KV는 버려도 된다.
+
+모든 레이어를 local로 만들면 먼 정보를 못 보니까, **local과 global을 섞는다.** 이 비율과 창 크기가 모델마다 다르다.
+
+| 모델 | local : global | 창 크기 |
+|---|---|---|
+| Gemma 2 | 1 : 1 | 4,096 |
+| Gemma 3 | 5 : 1 | 1,024 |
+| Amazon Ergo (2026) | 3 : 1 | 512 |
+| Inkling 2 (2026) | 5 : 1 | 1,024 |
+| Marin Mochi (2026) | 3 : 1 | 2,048 |
+
+Gemma 3 논문의 ablation에서는 sliding window가 perplexity에 **거의 영향이 없었다**(Raschka 인용). Gemma 2 → 3에서 local 비율을 늘리고 창을 4K → 1K로 줄인 이유다.
+
+### 직접 계산해 보기: 효과는 컨텍스트가 길수록 커진다
+
+Prelude 구조(레이어 36개, 레이어당 4 KiB/토큰)에 Gemma 3 방식(5:1, 창 1,024)을 적용했다고 가정해 보자. 36개 중 30개는 local, 6개는 global이다.
+
+- 128K 컨텍스트 전체 KV cache
+  - 전부 global: 36 × 4 KiB × 131,072 ≈ **18 GiB**
+  - 5:1 sliding: global 6 × 4 KiB × 131,072 + local 30 × 4 KiB × 1,024 ≈ 3 GiB + 0.12 GiB ≈ **3.1 GiB**
+
+약 **6분의 1**이다. local 레이어의 KV는 컨텍스트 길이와 무관하게 고정되므로, 1M 토큰으로 가면 차이는 더 벌어진다.
+
+## 6. 한 장 요약
+
+| 방식 | 식에서 줄이는 항 | 대표 모델 | 트레이드오프 |
+|---|---|---|---|
+| MHA | — (기준) | GPT-2, OLMo 2 | 표현력 최대, 메모리 최대 |
+| MQA | KV head 수 → 1 | 일부 소형·sparse 모델 | 메모리 최소, 품질 저하 위험 |
+| **GQA** | KV head 수 → 그룹 수 | Llama, Qwen3, Prelude, Gemma 3 | MHA급 성능, 현재 표준 |
+| **MLA** | head × 차원 → 압축 latent | DeepSeek V3, GLM-5, Kimi | 메모리 최소급 + 성능 우수, 구현 복잡 |
+| **Sliding Window** | 저장 토큰 수 → W | Gemma 3, Ergo, Inkling | 긴 의존성은 global 레이어에 의존 |
+
+그리고 이것들은 **조합된다.** Gemma 3는 GQA + Sliding Window, Tencent Hy4-flash는 MLA + Sliding Window + sparse attention이다. 새 모델의 어텐션 카드를 보면 "어느 항을 몇 개나 줄였나"로 분해해서 읽으면 된다.
+
+## 7. 다음 단계에 대한 예고
+
+여기까지는 "모든 토큰을 보되 싸게 저장하기"였다. 2026년 모델은 한 걸음 더 간다.
+
+- **Sparse Attention:** 쿼리마다 중요한 토큰만 골라서 본다 (DeepSeek Sparse Attention, MiniMax MSA2, Qwen QSA).
+- **선형 어텐션 / recurrent:** KV cache 대신 고정 크기 상태를 쓴다 (Gated DeltaNet).
+
+이건 5주차 하이브리드 편에서 다룬다. 3주차는 위 표에서 계속 등장한 **RoPE와 그 변형(partial RoPE, NoPE)**이다.
+
+## 2주차 과제
+
+- [ ] 관심 모델 2개의 `config.json`에서 `num_hidden_layers`, `num_attention_heads`, `num_key_value_heads`, `head_dim`을 찾아 KV cache / 토큰을 직접 계산하고, 갤러리 수치와 맞춰 본다.
+- [ ] 같은 모델로 컨텍스트 8K / 128K / 1M일 때 사용자 1명당 KV cache 총량을 계산한다.
+- [ ] [LLMs-from-scratch](https://github.com/rasbt/LLMs-from-scratch)의 GPT → Llama 변환 노트북에서 MHA가 GQA로 바뀌는 코드(`repeat_interleave`)를 확인한다.
+
+## 참고
+
+- Sebastian Raschka, [The Big LLM Architecture Comparison](https://magazine.sebastianraschka.com/p/the-big-llm-architecture-comparison) (GQA, MLA, Sliding Window 섹션)
+- Sebastian Raschka, [LLM Architecture Gallery](https://sebastianraschka.com/llm-architecture-gallery/) · [KV cache 계산 설명](https://sebastianraschka.com/llm-architecture-gallery/kv-cache-calculations/)
+- Ainslie et al., [GQA](https://arxiv.org/abs/2305.13245) (2023)
+- DeepSeek-AI, [DeepSeek-V2](https://arxiv.org/abs/2405.04434) (2024) · [DeepSeek-V3](https://arxiv.org/abs/2412.19437) (2024)
+- Gemma Team, [Gemma 3 Technical Report](https://arxiv.org/abs/2503.19786) (2025)
