@@ -23,7 +23,8 @@ export const renderMDX = async (
         remarkPlugins: [remarkMath, remarkGfm],
         rehypePlugins: [
           rehypeSlug,
-          [rehypeAutolinkHeadings, { behavior: "wrap" }],
+          // not-prose keeps heading anchors out of the prose link color/underline
+          [rehypeAutolinkHeadings, { behavior: "wrap", properties: { className: ["not-prose"] } }],
           rehypeKatex,
           [rehypePrettyCode, { theme: "github-dark-dimmed", keepBackground: true }],
         ],

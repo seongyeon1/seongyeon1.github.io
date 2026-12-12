@@ -47,7 +47,7 @@ const MobileTOC = ({ headings }: { headings: Heading[] }) => {
       <div
         onClick={() => setOpen(false)}
         aria-hidden
-        className={`fixed inset-0 z-50 bg-black/40 backdrop-blur-sm transition-opacity duration-200 ease-out-expo sm:hidden ${
+        className={`fixed inset-0 z-50 bg-black/40 transition-opacity duration-200 ease-out-expo sm:hidden ${
           open ? "opacity-100" : "pointer-events-none opacity-0"
         }`}
       />
@@ -82,7 +82,7 @@ const MobileTOC = ({ headings }: { headings: Heading[] }) => {
 
         <div className="mb-4 h-0.5 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
           <div
-            className="h-full rounded-full bg-gradient-to-r from-primary-500 to-primary-400 transition-[width] duration-150 ease-out"
+            className="h-full rounded-full bg-primary-500 transition-[width] duration-150 ease-out"
             style={{ width: `${progress}%` }}
           />
         </div>

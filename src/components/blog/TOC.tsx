@@ -14,7 +14,7 @@ const TOC = ({ headings }: { headings: Heading[] }) => {
     <nav className="sticky top-24">
       <div className="mb-4 h-0.5 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
         <div
-          className="h-full rounded-full bg-gradient-to-r from-primary-500 to-primary-400 transition-[width] duration-150 ease-out"
+          className="h-full rounded-full bg-primary-500 transition-[width] duration-150 ease-out"
           style={{ width: `${progress}%` }}
         />
       </div>

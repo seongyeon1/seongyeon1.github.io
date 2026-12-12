@@ -15,7 +15,7 @@ const ReadingProgress = () => {
       className="fixed inset-x-0 top-0 z-[60] h-[2px] sm:hidden"
     >
       <div
-        className="h-full bg-gradient-to-r from-primary-500 to-primary-400 transition-[width] duration-150 ease-out"
+        className="h-full bg-primary-500 transition-[width] duration-150 ease-out"
         style={{ width: `${progress}%` }}
       />
     </div>
