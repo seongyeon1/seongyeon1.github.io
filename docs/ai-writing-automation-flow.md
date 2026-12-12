@@ -79,8 +79,8 @@ flowchart LR
 - freshness: 1~5
 - practicality: 1~5
 - confidence: 1~5
-- suggested-category: paper-review | study | tutorial | project
-- suggested-tags: [...]
+- suggested-category: paper-review | concept | guide | tool | project | research | basics
+- suggested-tags: [...]  # src/lib/tags.ts TAG_GROUPS의 표준 태그만 (docs/content-guide.md "분류 규칙")
 - status: idea | drafting | drafted | skipped
 - draft: content/posts/YYYY-MM-DD-slug.mdx  # drafted일 때만
 ```

@@ -1,7 +1,6 @@
+import Link from "next/link";
 import { getAllPosts } from "@/lib/posts";
-import { getTagList } from "@/lib/tags";
-import PostCard from "@/components/blog/PostCard";
-import TagFilter from "@/components/blog/TagFilter";
+import PostExplorer from "@/components/blog/PostExplorer";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
@@ -10,39 +9,34 @@ export const metadata: Metadata = {
 };
 
 const BlogPage = () => {
-  const posts = getAllPosts();
-  const tags = getTagList();
+  // Only what the list renders — keeps post bodies out of the client bundle.
+  const posts = getAllPosts().map(({ slug, title, summary, date, category }) => ({ slug, title, summary, date, category }));
 
   return (
     <div className="mx-auto max-w-5xl px-5 py-6 sm:px-6 sm:py-10 lg:px-8">
-      <div className="mb-8 sm:mb-10">
-        <h1 className="mb-2 text-balance text-[26px] font-extrabold tracking-tight text-zinc-900 sm:text-3xl dark:text-zinc-100">
-          All Posts
-        </h1>
-        <p className="text-pretty text-zinc-500 dark:text-zinc-400">
-          <span className="tabular-nums">{posts.length}</span> articles published
-        </p>
-      </div>
-
-      <TagFilter tags={tags} />
-
-      <div className="grid gap-4 sm:grid-cols-2 sm:gap-5">
-        {posts.map((post) => (
-          <PostCard key={post.slug} post={post} />
-        ))}
-      </div>
-
-      {posts.length === 0 && (
-        <div className="flex flex-col items-center justify-center py-20">
-          <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-zinc-100 dark:bg-zinc-800">
-            <svg className="h-8 w-8 text-zinc-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
-            </svg>
-          </div>
-          <p className="text-zinc-500 dark:text-zinc-400">
-            No posts yet.
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-3 sm:mb-8">
+        <div>
+          <h1 className="mb-2 text-balance text-[26px] font-extrabold tracking-tight text-zinc-900 sm:text-3xl dark:text-zinc-100">
+            All Posts
+          </h1>
+          <p className="text-pretty text-zinc-500 dark:text-zinc-400">
+            <span className="tabular-nums">{posts.length}</span>개의 글 · 형식별로 거르거나, 주제와 시리즈로 찾아보세요.
           </p>
         </div>
+        <div className="flex gap-4 text-sm font-medium">
+          <Link href="/tags" className="text-zinc-500 transition-colors hover:text-primary-600 dark:text-zinc-400 dark:hover:text-primary-400">
+            주제별 →
+          </Link>
+          <Link href="/series" className="text-zinc-500 transition-colors hover:text-primary-600 dark:text-zinc-400 dark:hover:text-primary-400">
+            시리즈별 →
+          </Link>
+        </div>
+      </div>
+
+      {posts.length > 0 ? (
+        <PostExplorer posts={posts} />
+      ) : (
+        <p className="py-20 text-center text-zinc-500 dark:text-zinc-400">No posts yet.</p>
       )}
     </div>
   );

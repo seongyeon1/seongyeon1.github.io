@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 const navItems = [
   { href: "/blog", label: "Blog" },
   { href: "/series", label: "Series" },
+  { href: "/tags", label: "Tags" },
   { href: "/research", label: "연구 테마" },
 ];
 
@@ -73,11 +74,7 @@ const Header = () => {
 
   return (
     <header
-      className={`sticky top-0 z-50 transition-[background-color,box-shadow,backdrop-filter] duration-300 ease-out-expo ${
-        isScrolled
-          ? "bg-white/80 shadow-border backdrop-blur-xl dark:bg-black/80"
-          : "bg-white/50 backdrop-blur-md dark:bg-black/50"
-      }`}
+      className={`sticky top-0 z-50 bg-[#fafafa] transition-shadow duration-200 dark:bg-black ${isScrolled ? "shadow-border" : ""}`}
     >
       <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-6">
         <Link
@@ -93,7 +90,7 @@ const Header = () => {
             priority
             className="image-pixelated h-8 w-8 rounded-full ring-1 ring-zinc-200/70 dark:ring-zinc-700/70"
           />
-          <span className="font-mono text-lg font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
+          <span className="text-lg font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
             sy<span className="text-primary-600 dark:text-primary-400">/dev</span>
           </span>
         </Link>
@@ -157,7 +154,7 @@ const Header = () => {
 
       {/* Mobile menu: grid-rows trick → height transitions, exit animates */}
       <div
-        className={`grid overflow-hidden bg-white/95 backdrop-blur-xl transition-[grid-template-rows,opacity] duration-200 ease-out-expo sm:hidden dark:bg-black/95 ${
+        className={`grid overflow-hidden bg-[#fafafa] transition-[grid-template-rows,opacity] duration-200 ease-out-expo sm:hidden dark:bg-black ${
           isMobileMenuOpen ? "grid-rows-[1fr] opacity-100 shadow-border" : "grid-rows-[0fr] opacity-0"
         }`}
         aria-hidden={!isMobileMenuOpen}

@@ -7,6 +7,16 @@ content/posts/YYYY-MM-DD-slug.mdx
     2025-04-15-gpt4-paper-review.mdx
 ```
 
+## 분류 규칙
+
+글은 세 축으로 찾는다. 축마다 역할이 다르니 섞지 않는다.
+
+| 축 | 필드 | 역할 | 규칙 |
+|---|---|---|---|
+| 형식 | `category` | `/blog` 탭 | 7개 중 하나: `paper-review` 논문 리뷰 · `concept` 개념 · `guide` 가이드 · `tool` 도구 · `project` 프로젝트 · `research` 연구 테마 · `basics` 개발 기초 |
+| 주제 | `tags` | `/tags` 주제별 보기 | `src/lib/tags.ts`의 `TAG_GROUPS`에 있는 표준 태그만, 1~5개. 논문 이름·학회·회사명·카테고리와 겹치는 말(`Research`, `AI Search`)은 태그로 쓰지 않는다. 새 태그가 꼭 필요하면 `TAG_GROUPS`에 먼저 추가한다 |
+| 순서 | `series` + `seriesOrder` | `/series` | 순서대로 읽어야 하는 묶음일 때만. 같은 형식의 글을 모으는 용도(예: "논문 리뷰")로 쓰지 않는다 — 그건 `category`가 한다. 번호는 1부터 빠짐없이 |
+
 ## Frontmatter 템플릿
 
 ### 개념 학습 (concept)
@@ -15,7 +25,7 @@ content/posts/YYYY-MM-DD-slug.mdx
 title: "트랜스포머 어텐션 메커니즘 완전 정복"
 date: "2025-04-01"
 category: "concept"
-tags: ["transformer", "attention", "NLP"]
+tags: ["transformer", "NLP"]
 summary: "Self-Attention이 왜 작동하는지, Q·K·V 행렬의 의미를 처음부터 이해한다."
 series: "트랜스포머 공부기"
 seriesOrder: 2
@@ -30,7 +40,7 @@ thumbnail: "/images/transformer-attention.png"
 title: "리눅스 네트워크 디버깅 — ss, curl, dig, tcpdump 실전 정리"
 date: "2025-04-05"
 category: "guide"
-tags: ["linux", "network", "debugging"]
+tags: ["linux", "network", "observability"]
 summary: "네트워크 문제를 만났을 때 바로 꺼내 쓰는 명령어를 실전 시나리오로 정리한다."
 ---
 ```
@@ -43,7 +53,7 @@ summary: "네트워크 문제를 만났을 때 바로 꺼내 쓰는 명령어를
 title: "[논문 리뷰] Attention Is All You Need"
 date: "2025-04-10"
 category: "paper-review"
-tags: ["transformer", "attention", "2017", "NeurIPS"]
+tags: ["transformer", "LLM"]
 summary: "트랜스포머 아키텍처를 제안한 원조 논문. RNN 없이 순수 어텐션만으로 SOTA 달성."
 math: true
 thumbnail: "/images/paper-attention.png"
@@ -56,7 +66,7 @@ thumbnail: "/images/paper-attention.png"
 title: "RAG 챗봇 개발기 — 삽질의 연속"
 date: "2025-04-20"
 category: "project"
-tags: ["RAG", "LangChain", "FastAPI", "후기"]
+tags: ["RAG", "backend"]
 summary: "2주 만에 사내 RAG 챗봇을 만들면서 겪은 문제들과 해결 과정."
 thumbnail: "/images/rag-chatbot.png"
 ---
