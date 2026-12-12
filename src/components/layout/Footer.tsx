@@ -26,7 +26,7 @@ const Footer = () => {
                 height={32}
                 className="image-pixelated h-8 w-8 rounded-full ring-1 ring-zinc-200/70 dark:ring-zinc-700/70"
               />
-              <span className="font-mono text-lg font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
+              <span className="text-lg font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
                 sy<span className="text-primary-600 dark:text-primary-400">/dev</span>
               </span>
             </Link>
@@ -86,7 +86,7 @@ const Footer = () => {
 
         <div className="mt-10 flex flex-col items-center justify-between gap-3 border-t border-zinc-100 pt-6 sm:flex-row dark:border-zinc-800/50">
           <p className="text-xs text-zinc-400 dark:text-zinc-500">
-            &copy; {new Date().getFullYear()} SeongYeon · Built with Next.js
+            &copy; {new Date().getFullYear()} SeongYeon
           </p>
           <a
             href="/rss.xml"

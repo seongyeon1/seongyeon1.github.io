@@ -56,9 +56,9 @@ const SeriesPage = async ({ params }: Props) => {
           <li key={post.slug}>
             <Link
               href={`/blog/${post.slug}`}
-              className="group flex items-start gap-4 rounded-2xl bg-white p-5 shadow-border transition-[box-shadow,transform] duration-300 ease-out-expo hover:-translate-y-0.5 hover:shadow-border-hover dark:bg-zinc-900"
+              className="group flex items-start gap-4 rounded-2xl bg-white p-5 shadow-border transition-shadow duration-200 hover:shadow-border-hover dark:bg-zinc-900"
             >
-              <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-primary-500 to-primary-600 text-sm font-bold tabular-nums text-white shadow-sm">
+              <span className="mt-0.5 w-6 shrink-0 text-right text-sm font-semibold tabular-nums text-zinc-400 dark:text-zinc-500">
                 {i + 1}
               </span>
               <div className="min-w-0 flex-1">

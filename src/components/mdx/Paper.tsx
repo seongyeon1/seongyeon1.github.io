@@ -16,8 +16,8 @@ const Paper = ({
   const authorStr = Array.isArray(authors) ? authors.join(", ") : authors;
 
   return (
-    <div className="my-6 rounded-lg border border-zinc-200 bg-zinc-50 p-5 dark:border-zinc-700 dark:bg-zinc-800/50">
-      <h3 className="mt-0 text-lg font-semibold text-zinc-900 dark:text-zinc-100">
+    <div className="not-prose my-6 rounded-xl bg-white p-5 shadow-border dark:bg-zinc-900">
+      <h3 className="!mt-0 mb-1.5 text-lg font-semibold text-zinc-900 dark:text-zinc-100">
         {title}
       </h3>
       <p className="mb-2 text-sm text-zinc-600 dark:text-zinc-400">

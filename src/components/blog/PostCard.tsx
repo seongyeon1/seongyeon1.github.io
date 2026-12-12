@@ -1,24 +1,12 @@
 import Link from "next/link";
-import type { Post, Category } from "@/types/post";
+import type { Post } from "@/types/post";
 import { formatDateShort, formatDateTime } from "@/lib/date";
 import TagBadge from "./TagBadge";
 import CategoryBadge from "./CategoryBadge";
 
-const categoryGradients: Record<Category, string> = {
-  research: "from-cyan-500/20 to-teal-500/20 dark:from-cyan-500/10 dark:to-teal-500/10",
-  concept: "from-blue-500/20 to-indigo-500/20 dark:from-blue-500/10 dark:to-indigo-500/10",
-  guide: "from-orange-500/20 to-amber-500/20 dark:from-orange-500/10 dark:to-amber-500/10",
-  "paper-review": "from-purple-500/20 to-pink-500/20 dark:from-purple-500/10 dark:to-pink-500/10",
-  project: "from-emerald-500/20 to-teal-500/20 dark:from-emerald-500/10 dark:to-teal-500/10",
-  tool: "from-rose-500/20 to-red-500/20 dark:from-rose-500/10 dark:to-red-500/10",
-  basics: "from-slate-500/20 to-gray-500/20 dark:from-slate-500/10 dark:to-gray-500/10",
-};
-
 const PostCard = ({ post }: { post: Post }) => {
   return (
-    <article className="group relative overflow-hidden rounded-2xl bg-white shadow-border transition-[box-shadow,transform] duration-300 ease-out-expo hover:-translate-y-0.5 hover:shadow-border-hover dark:bg-zinc-900">
-      <div className={`h-1 bg-gradient-to-r sm:h-1.5 ${categoryGradients[post.category]}`} />
-
+    <article className="group relative overflow-hidden rounded-2xl bg-white shadow-border transition-shadow duration-200 hover:shadow-border-hover dark:bg-zinc-900">
       <div className="p-5 sm:p-6">
         <div className="mb-3 flex items-center gap-2">
           <CategoryBadge category={post.category} />
@@ -33,7 +21,7 @@ const PostCard = ({ post }: { post: Post }) => {
           </span>
         </div>
 
-        <Link href={`/blog/${post.slug}`}>
+        <Link href={`/blog/${post.slug}`} className="before:absolute before:inset-0 before:content-['']">
           <h2 className="mb-2 text-balance text-[17px] font-bold leading-snug tracking-tight text-zinc-900 transition-colors group-hover:text-primary-600 sm:text-lg dark:text-zinc-100 dark:group-hover:text-primary-400">
             {post.title}
           </h2>
@@ -42,7 +30,7 @@ const PostCard = ({ post }: { post: Post }) => {
           </p>
         </Link>
 
-        <div className="flex flex-wrap gap-1.5">
+        <div className="relative z-10 flex flex-wrap gap-1.5">
           {post.tags.slice(0, 3).map((tag) => (
             <TagBadge key={tag} tag={tag} />
           ))}

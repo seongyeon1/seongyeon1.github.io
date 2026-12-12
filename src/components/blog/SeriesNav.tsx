@@ -11,7 +11,7 @@ const SeriesNav = ({
   posts: Post[];
 }) => {
   return (
-    <div className="my-8 overflow-hidden rounded-2xl bg-gradient-to-br from-zinc-50 to-white shadow-border dark:from-zinc-900 dark:to-zinc-950">
+    <div className="my-8 overflow-hidden rounded-2xl bg-zinc-50 shadow-border dark:bg-zinc-900">
       <div className="border-b border-zinc-100 px-5 py-4 sm:px-6 dark:border-zinc-800/50">
         <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-primary-600 dark:text-primary-400">
           Series
