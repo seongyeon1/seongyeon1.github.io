@@ -7,6 +7,8 @@ export const metadata: Metadata = {
   description: "All post series",
 };
 
+const PREVIEW = 5;
+
 const SeriesListPage = () => {
   const seriesList = getAllSeries();
 
@@ -17,7 +19,7 @@ const SeriesListPage = () => {
           Series
         </h1>
         <p className="text-pretty text-zinc-500 dark:text-zinc-400">
-          Curated collections of related posts
+          순서대로 읽도록 묶은 글
         </p>
       </div>
 
@@ -26,23 +28,15 @@ const SeriesListPage = () => {
           <Link
             key={s.name}
             href={`/series/${encodeURIComponent(s.name)}`}
-            className="group overflow-hidden rounded-2xl bg-white shadow-border transition-[box-shadow,transform] duration-300 ease-out-expo hover:-translate-y-0.5 hover:shadow-border-hover dark:bg-zinc-900"
+            className="group overflow-hidden rounded-2xl bg-white shadow-border transition-shadow duration-200 hover:shadow-border-hover dark:bg-zinc-900"
           >
-            <div className="h-1.5 bg-gradient-to-r from-primary-500 to-cyan-400" />
             <div className="p-5 sm:p-6">
-              <div className="mb-3 flex items-center gap-2">
-                <svg className="h-4 w-4 text-primary-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 12h16.5m-16.5 3.75h16.5M3.75 19.5h16.5M5.625 4.5h12.75a1.875 1.875 0 010 3.75H5.625a1.875 1.875 0 010-3.75z" />
-                </svg>
-                <span className="text-xs font-semibold tabular-nums text-primary-600 dark:text-primary-400">
-                  {s.totalCount} posts
-                </span>
-              </div>
+              <p className="mb-3 text-xs font-medium tabular-nums text-zinc-400 dark:text-zinc-500">{s.totalCount} posts</p>
               <h2 className="mb-4 text-balance text-xl font-bold text-zinc-900 transition-colors group-hover:text-primary-600 dark:text-zinc-100 dark:group-hover:text-primary-400">
                 {s.name}
               </h2>
               <ol className="space-y-1.5">
-                {s.posts.map((p, i) => (
+                {s.posts.slice(0, PREVIEW).map((p, i) => (
                   <li
                     key={p.slug}
                     className="flex items-center gap-2 text-sm text-zinc-500 dark:text-zinc-400"
@@ -54,6 +48,9 @@ const SeriesListPage = () => {
                   </li>
                 ))}
               </ol>
+              {s.totalCount > PREVIEW && (
+                <p className="mt-3 pl-7 text-xs tabular-nums text-zinc-400 dark:text-zinc-500">외 {s.totalCount - PREVIEW}편</p>
+              )}
             </div>
           </Link>
         ))}

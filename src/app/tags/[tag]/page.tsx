@@ -1,6 +1,7 @@
 import { getAllTags } from "@/lib/tags";
 import { getPostsByTag } from "@/lib/posts";
-import PostCard from "@/components/blog/PostCard";
+import Link from "next/link";
+import PostList from "@/components/blog/PostList";
 import type { Metadata } from "next";
 
 type Props = {
@@ -37,20 +38,19 @@ const TagPage = async ({ params }: Props) => {
     <div className="mx-auto max-w-5xl px-5 py-6 sm:px-6 sm:py-10 lg:px-8">
       <div className="mb-8 sm:mb-10">
         <h1 className="mb-2 text-balance text-[26px] font-extrabold tracking-tight text-zinc-900 sm:text-3xl dark:text-zinc-100">
-          <span className="bg-gradient-to-r from-primary-600 to-primary-400 bg-clip-text text-transparent dark:from-primary-400 dark:to-primary-300">
+          <span className="text-zinc-400 dark:text-zinc-500">
             #
           </span>
           {decoded}
         </h1>
         <p className="text-pretty text-zinc-500 dark:text-zinc-400">
-          <span className="tabular-nums">{posts.length}</span> {posts.length === 1 ? "post" : "posts"} tagged
+          <span className="tabular-nums">{posts.length}</span> {posts.length === 1 ? "post" : "posts"} tagged ·{" "}
+          <Link href="/tags" className="transition-colors hover:text-primary-600 dark:hover:text-primary-400">
+            전체 주제 보기
+          </Link>
         </p>
       </div>
-      <div className="grid gap-4 sm:grid-cols-2 sm:gap-5">
-        {posts.map((post) => (
-          <PostCard key={post.slug} post={post} />
-        ))}
-      </div>
+      <PostList posts={posts} />
     </div>
   );
 };
