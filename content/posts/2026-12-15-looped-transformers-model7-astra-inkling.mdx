@@ -1,0 +1,152 @@
+---
+title: "Looped Transformer 읽기 — CoT 없이 생각하는 모델, Model 7·GPT-6 Astra·Inkling 2 Mini"
+date: "2026-12-15T08:00:00+09:00"
+category: "concept"
+tags: ["looped-transformer", "latent-reasoning", "chain-of-thought", "llm-architecture", "inkling", "raschka"]
+summary: "같은 레이어를 여러 번 돌리는 looped transformer가 왜 CoT 없이도 추론 성능을 끌어올리는지, Sebastian Raschka의 최근 노트 두 편과 실측 수치로 정리한다. 속도 비용, 파라미터 효율, 그리고 CoT와의 관계까지."
+---
+
+12월 둘째 주, Sebastian Raschka가 looped transformer에 관한 짧은 노트 두 편을 연달아 올렸다.
+
+- [Anthropic's Model 7 in context](https://sebastianraschka.com/blog/2026/gpt-competition-math-without-chain-of-thought.html) (12/11)
+- [Inkling 2 Mini Base, a Looped Transformer](https://sebastianraschka.com/blog/2026/inkling-2-mini-base-looped-transformer.html) (12/11, 12/12 업데이트)
+
+첫 번째는 "CoT 없이도 추론을 잘하는 모델이 나왔다"는 화제에 대한 코멘트이고, 두 번째는 그 구조를 실제로 공개한 모델을 직접 돌려본 기록이다. 둘을 이어 읽으면 looped transformer가 무엇이고, 무엇을 얻고 무엇을 내주는지가 한 번에 정리된다.
+
+## 0. 용어 정리
+
+| 용어 | 뜻 |
+|---|---|
+| **CoT (Chain of Thought)** | 답을 내기 전에 풀이 과정을 토큰으로 써 내려가는 방식. 최근 추론 모델 성능의 핵심 |
+| **No-CoT 평가** | 풀이 없이 바로 답을 내게 하는 평가. 모델 "내부"의 계산 능력을 본다 |
+| **Looped transformer** | 일부 레이어를 **같은 가중치로 여러 번 반복 실행**하는 구조 |
+| **Latent reasoning** | 토큰으로 쓰지 않고, 모델 내부 hidden state 안에서 하는 추론 |
+
+핵심 아이디어는 간단하다. CoT는 **토큰을 더 생성해서** 계산을 늘린다. Looped transformer는 **레이어를 더 돌려서** 계산을 늘린다. 둘 다 "답하기 전에 더 많이 생각하게 하는" 방법이지만, 생각이 일어나는 장소가 다르다.
+
+## 1. 화제의 시작: CoT 없이 크게 오른 점수
+
+### Anthropic Model 7
+
+Anthropic의 12월 Alignment Risk Update 보고서(Figure 5.1.2.A)에는 CoT 없이 푸는 합성 추론 지표가 나온다. 이 지표는 Claude Opus 4.6을 0, Claude Mythos 5.2를 1로 두는 척도인데, **Model 7은 최소 2.9**를 기록했다. 이 도약이 recurrent looped 구조 덕분이라는 이야기가 퍼졌다.
+
+Raschka의 결론은 신중하다. "looped 설계가 확실히 도움이 된다"는 것까지는 말할 수 있지만, **새로운 돌파구는 아니라는 것**이다.
+
+### 이미 몇 달 전에: GPT-6 Astra
+
+근거는 OpenAI의 GPT-6 Astra(역시 looped 구조)다. Artificial Analysis 종합 지수에서 Astra와 GPT-5.6 Sol은 거의 같다.
+
+| 모델 | 종합 지수 | 경시 수학 1,306문제 (No-CoT) |
+|---|---|---|
+| GPT-6 Astra | 61.2 | **69.8%** |
+| GPT-5.6 Sol | 60.9 | 36.3% |
+
+종합 점수는 0.3점 차이인데, **CoT 없이 풀게 하면 정답률이 두 배 가까이 차이 난다.** looped 구조가 "글로 안 쓰고 머릿속에서 푸는 능력"을 크게 올린다는 신호다. (수학 결과 출처: UK AI Security Institute, arXiv 2612.03862 Table 5)
+
+### 그렇다고 CoT가 죽은 건 아니다
+
+같은 Astra를 CoT 유무로 비교하면 차이가 분명하다.
+
+| 조건 | 결과 |
+|---|---|
+| No-CoT, OTIS Mock AIME | 42문제 중 16개 (38.1%) |
+| CoT 최대 effort, 원래 시험 | **45문제 전부** (그 42문제 포함) |
+
+Raschka의 정리는 이렇다. looped 구조는 latent space에서 계산을 늘려주지만, **거기에 CoT까지 더하면 더 좋아진다.** 둘은 대체 관계가 아니라 보완 관계다.
+
+## 2. 실물로 보기: Inkling 2 Mini Base
+
+마침 같은 날 Thinking Machines가 looped 구조의 **base 모델**을 공개했다. [Inkling 2 Mini Base](https://huggingface.co/thinkingmachines/Inkling-2-Mini-Base)다.
+
+### 구조
+
+- 레이어 24개. **가운데 12개(7~18번)를 같은 가중치로 3번 반복** → 토큰당 레이어 연산 48번
+- MoE: 전문가 128개 중 토큰당 8개
+- local / global 하이브리드 어텐션
+- 전체 26.4B, 활성 5.4B (한 번 통과 시 3.4B + 반복마다 약 1.0B)
+- NVFP4/MXFP8 체크포인트 약 20GB, DGX Spark 한 대에서 실행 가능
+
+정리하면 이런 모양이다.
+
+```
+입력 → [레이어 1~6] → [레이어 7~18] ×3 → [레이어 19~24] → 출력
+                       (같은 가중치를 3번)
+```
+
+### Base 모델이라서 의미가 있다
+
+SFT와 RL 이전의 체크포인트라는 점이 중요하다. Raschka는 이 모델이 **반복 구조의 이득이 사전학습 단계에서 이미 생기는지, 사후학습이 더해주는지**를 분리해서 볼 수 있는 좋은 실험 재료라고 본다. 앞의 Model 7, Astra는 모두 사후학습까지 끝난 모델이라 이 구분이 불가능했다.
+
+## 3. 비용: 반복 한 번에 얼마나 느려지나
+
+Raschka는 DGX Spark에서 vLLM 0.35.0으로 직접 측정했다. Inkling 2 Mini는 반복 횟수가 3으로 고정이라, Thinking Machines의 [가변 반복 연구용 체크포인트](https://huggingface.co/thinkingmachines/TML-d24-varloop-research)로 1·2·3회를 비교했다. (4,096토큰 프롬프트, 128토큰 생성, batch 1, speculative decoding 없음, 5회 중앙값)
+
+| 반복 횟수 | 생성 속도 | 토큰당 시간 |
+|---|---|---|
+| 1회 | 68.0 tok/s | 14.7 ms |
+| 2회 | 48.6 tok/s | 20.6 ms |
+| 3회 | 37.8 tok/s | 26.4 ms |
+
+언뜻 보면 1→2회에서는 19.4 tok/s, 2→3회에서는 10.8 tok/s가 떨어져서 갈수록 덜 느려지는 것 같다. 하지만 tok/s는 `1000 / (ms/토큰)`이라서 그렇게 보일 뿐이다. 괄호 안의 시간을 보면 **반복 1회마다 토큰당 약 5.9ms가 일정하게 추가**된다.
+
+즉 반복의 비용은 **선형**이다. 반복 레이어 12개를 한 번 더 도는 만큼 정확히 시간이 든다. 그래도 3회 반복에서 37.8 tok/s면 로컬 모델로 충분히 쓸 만한 속도다.
+
+## 4. 그럼 그냥 레이어를 늘리면 안 되나?
+
+자연스러운 질문이다. Raschka는 Nanbeige4.2-3B(22개 블록을 2번 실행)로 비교한다.
+
+| | 일반 44층 × 1회 | 반복 22층 × 2회 |
+|---|---|---|
+| 고유 레이어 수 | 44 | 22 |
+| 레이어 연산 횟수 | 44 | 44 |
+| 블록 파라미터 | 2× | 1× |
+| 계산량 | 1× | 1× |
+
+계산량은 같다. looped 구조가 원리적으로 **같은 수의 레이어를 쌓는 것보다 더 많은 추론 능력을 주는 건 아니다.** 둘 다 다음 토큰을 내기 전에 계산을 더 하게 해줄 뿐이다. 그래도 반복을 쓰는 이유는 두 가지다.
+
+**① 파라미터 효율.** 일반 모델은 22번 블록 다음에 23번 블록으로 간다. looped 모델은 다시 1번 블록으로 돌아간다. 가중치는 같지만 입력은 22번 블록의 출력이다. 44번 연산하면서 가중치는 22개분만 저장하면 된다. 메모리가 빠듯한 로컬·엣지 환경에서 이 차이는 크다.
+
+**② 귀납적 편향(inductive bias).** `a = 5, b = a, c = b`일 때 c는? b를 찾아야 하고, b는 다시 a를 찾게 한다. **같은 연산을 반복하는 문제**다. 이런 문제에서는 같은 가중치를 재사용하는 구조가 오히려 학습에 유리할 수 있다.
+
+## 5. 실제로 효과가 있나: Saunshi et al. (ICLR 2025)
+
+Raschka가 인용한 [Saunshi et al.](https://arxiv.org/abs/2502.17416) Table 3은 같은 계산량에서 12층 × 2회 반복과 일반 24층을 비교했다.
+
+| 지표 | 일반 24층 × 1회 | 반복 12층 × 2회 |
+|---|---|---|
+| Validation perplexity ↓ | **7.40** | 7.90 |
+| Closed-book QA ↑ | **11.2%** | 9.3% |
+| 수학 문장제 ↑ | 29.3% | **34.3%** |
+| 추론 기초(primitives) ↑ | 47.5% | **51.2%** |
+
+가장 흥미로운 지점은 이것이다. **perplexity가 더 나쁜(높은) 모델이 수학 문제를 더 많이 풀었다.** 블록 파라미터가 절반인데도 수학은 5%p, 추론 기초는 3.7%p 높다. 반대로 지식을 묻는 closed-book QA는 일반 모델이 낫다.
+
+해석하면 이렇다.
+
+- **지식 저장**은 파라미터 수에 비례한다 → 고유 레이어가 많은 일반 모델이 유리
+- **다단계 추론**은 반복 계산에 비례한다 → 같은 가중치를 되풀이하는 looped 모델이 유리
+
+looped transformer는 **"많이 아는 모델"보다 "깊이 생각하는 모델"을 만드는 방향**이다. 그리고 이건 perplexity 같은 사전학습 지표만 봐서는 드러나지 않는다.
+
+## 6. 정리: looped transformer를 어떻게 봐야 하나
+
+| 관점 | 정리 |
+|---|---|
+| 무엇인가 | 일부 레이어를 같은 가중치로 반복해서, 토큰 대신 레이어로 계산을 늘리는 구조 |
+| 얻는 것 | 파라미터 효율, 다단계 추론에 맞는 귀납적 편향, CoT 없이도 높은 추론 성능 |
+| 내주는 것 | 반복마다 선형으로 늘어나는 지연시간(Inkling 기준 토큰당 약 5.9ms), 지식 암기 능력 |
+| CoT와의 관계 | 대체가 아니라 보완. 둘을 같이 쓸 때 가장 강하다 |
+| 새로운가 | Model 7이 화제지만, Astra에서 이미 보였던 흐름이다 |
+
+2026년 하반기에는 GLM-5.4(중간 레이어 28개를 2회), Inkling 2 Mini(12개를 3회), Nanbeige4.2(22개를 2회)처럼 **레이어 반복이 실제 공개 모델의 설계 선택지**로 자리 잡았다. 그리고 이제 base 모델까지 공개됐으니, "반복의 이득이 어디서 오는가"를 직접 실험해 볼 수 있게 됐다.
+
+실무 관점에서 한 가지만 기억하면 된다. **같은 파라미터 예산으로 추론을 더 잘하게 만들고 싶다면, 레이어를 더 쌓는 것 말고 같은 레이어를 더 돌리는 선택지도 있다.** 다만 속도는 반복 횟수만큼 정직하게 느려진다.
+
+## 참고
+
+- Sebastian Raschka, [Anthropic's Model 7 in context: Reasoning without a chain of thought, GPT-6 Astra, and the looped transformer hypothesis](https://sebastianraschka.com/blog/2026/gpt-competition-math-without-chain-of-thought.html) (2026-12-11)
+- Sebastian Raschka, [Inkling 2 Mini Base, a Looped Transformer](https://sebastianraschka.com/blog/2026/inkling-2-mini-base-looped-transformer.html) (2026-12-11, 12-12 업데이트)
+- Sebastian Raschka, [GPT-6 Astra, Looped Transformers, and Hidden Reasoning](https://magazine.sebastianraschka.com/p/gpt-6-astra-looped-transformers-and)
+- Saunshi et al., [Reasoning with Latent Thoughts: On the Power of Looped Transformers](https://arxiv.org/abs/2502.17416) (ICLR 2025)
+- Thinking Machines, [Inkling 2 Mini Base](https://huggingface.co/thinkingmachines/Inkling-2-Mini-Base)
+- 시리즈: [LLM 아키텍처 해부 1주차 — 전체 지도](/blog/2026-12-10-llm-architecture-anatomy-1-map/)
