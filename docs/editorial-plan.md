@@ -584,6 +584,10 @@
 | 아이디어 | 미정 | [논문 리뷰] S3Gym — self-testing과 self-judging으로 agent를 개선할 수 있나 | paper-review | AI 평가/운영 | | arXiv 2608.31100 — self-test generation, self-judge calibration, improvement signal, regression guard |
 | 아이디어 | 미정 | [논문 리뷰] Adaptive Structuring — 비정형 데이터를 token-efficient agent substrate로 바꾸기 | paper-review | Agentic RAG | | arXiv 2608.31082 — 비정형 문서를 evidence table/structured substrate로 바꿔 token cost와 tool dispatch 비용 줄이기 |
 | 아이디어 | 미정 | Gram: MCP·Skills·agent gateway를 조직 단위로 보안·배포하는 스택 | tutorial | Agent/MCP 실전 | | GitHub repo 기반 — API/MCP 연결, policy, observability, skill distribution boundary를 platform architecture로 소개 |
+| 아이디어 | 미정 | [논문 리뷰] B-MEM — skill을 꺼내 쓰기 전에 belief로 검증하는 agent memory | paper-review | Agent/MCP 실전 | | arXiv 2612.16400 — procedural skill retrieval, belief-grounding, 상태 불일치 skill 차단, Skills 설계 비교 |
+| 아이디어 | 미정 | [논문 리뷰] GoodCodeBench — 테스트 통과 말고 유지보수성으로 coding agent 평가하기 | paper-review | AI 평가/운영 | | arXiv 2612.07307 — 실제 PR 리뷰 기반 과제, maintainability 채점, 내부 eval harness 적용 |
+| 아이디어 | 미정 | [논문 리뷰] LatentCommBench — multi-agent는 텍스트 대신 hidden state로 대화해야 하나 | paper-review | Agent/MCP 실전 | | arXiv 2612.03355 — text vs latent 통신 이득 조건, 실패 모드, multi-agent 설계 함의 |
+| 아이디어 | 미정 | [논문 리뷰] Async Attention — KV cache를 기다리지 않는 long-context decoding | paper-review | LLM 추론 | | arXiv 2612.13771 — 지연 attention, layer 파이프라인 overlap, KV offloading과의 조합 |
 | 발행완료 | 2026-09-01 | [논문 리뷰] SARA — tool output이 command가 될 때 권한을 분리하는 법 | paper-review | Agent/MCP 실전 | | `content/posts/2026-09-01-sara-runtime-authorization-tool-agents.mdx` — 자동 발행 완료, arXiv 2608.27146, action induction과 execution authority 분리, Action Probe, No-History-Promotion, side-effect tool authorization gate 설계 |
 
 

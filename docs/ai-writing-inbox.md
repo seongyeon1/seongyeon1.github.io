@@ -12407,3 +12407,120 @@
 - suggested-category: project
 - suggested-tags: [coding-agent, memory, local-first, developer-workflow]
 - status: idea
+
+### 2026-12-15 — Async Attention: KV cache 읽기를 지연시켜 long-context decoding 병목 풀기
+- type: paper
+- source: https://arxiv.org/abs/2612.13771
+- why-now: long-context agent 세션이 길어지면서 decoding은 KV cache 메모리 대역폭에 묶인다. attention 결과 사용을 지연시켜 layer 파이프라인을 겹치는 접근은 inference 최적화의 새 축이다.
+- angle: "attention을 기다리지 않는 decoding" — async attention 구조, 정확도/지연 trade-off, KV offloading·speculative decoding과의 조합 가능성을 inference 엔지니어 관점으로 정리한다.
+- difficulty: high
+- freshness: 5
+- practicality: 4
+- confidence: 4
+- suggested-category: paper-review
+- suggested-tags: [inference, long-context, kv-cache, attention]
+- status: idea
+
+### 2026-12-15 — LatentCommBench: multi-agent LLM은 텍스트 대신 hidden state로 대화해야 하나
+- type: paper
+- source: https://arxiv.org/abs/2612.03355
+- why-now: KV cache/hidden state를 주고받는 latent communication 연구가 늘었지만 단일 모델·텍스트 통신 대비 이득이 불분명했다. 이를 벤치마크로 진단한 첫 정리다.
+- angle: "multi-agent 통신 채널 선택 가이드" — text vs latent 통신의 이득이 생기는 조건, 실패 모드, 실무 multi-agent 설계에 주는 함의를 정리한다.
+- difficulty: medium
+- freshness: 5
+- practicality: 4
+- confidence: 4
+- suggested-category: paper-review
+- suggested-tags: [multi-agent, benchmark, latent-communication, agent-architecture]
+- status: idea
+
+### 2026-12-15 — B-MEM: belief에 근거해 procedural skill을 꺼내 쓰는 agent memory
+- type: paper
+- source: https://arxiv.org/abs/2612.16400
+- why-now: Skills/playbook을 retrieval해 agent에 주입하는 패턴이 표준이 됐지만, 현재 상태와 맞지 않는 skill을 그대로 따르는 문제가 남아 있다.
+- angle: "skill retrieval의 다음 단계는 belief-grounding" — 상태 belief로 skill 적용 여부를 판단하는 구조를 Claude Code Skills·procedural memory 설계와 비교한다.
+- difficulty: medium
+- freshness: 5
+- practicality: 5
+- confidence: 4
+- suggested-category: paper-review
+- suggested-tags: [agent-memory, skills, procedural-knowledge, agent]
+- status: idea
+
+### 2026-12-15 — GoodCodeBench: 테스트 통과가 아니라 유지보수성으로 coding agent 평가하기
+- type: paper
+- source: https://arxiv.org/abs/2612.07307
+- why-now: coding agent가 테스트 통과율로만 선택되면서 코드 품질이 측정되지 않는 문제가 커졌다. 실제 PR 코드 리뷰에서 과제를 만든 repository-level 벤치마크다.
+- angle: "pass@k 너머의 coding agent eval" — 리뷰 코멘트 기반 과제 구성, 채점 방식, 팀 내부 agent eval harness에 적용하는 방법을 정리한다.
+- difficulty: medium
+- freshness: 5
+- practicality: 5
+- confidence: 4
+- suggested-category: paper-review
+- suggested-tags: [coding-agent, eval, benchmark, code-review]
+- status: idea
+
+### 2026-12-15 — RSI-Compass: autonomous research와 recursive self-improvement를 평가하는 프레임워크
+- type: paper
+- source: https://arxiv.org/abs/2612.18769
+- why-now: frontier lab들이 AI 연구 자동화를 공개 목표로 삼으면서 "스스로 더 나은 연구자가 되는가"를 측정할 확장형 eval 프레임워크가 필요해졌다.
+- angle: "self-improvement를 어떻게 재는가" — research task 구성, 경험 누적 측정, 안전 관점 지표를 정리하고 S3Gym 등 self-improvement eval과 비교한다.
+- difficulty: high
+- freshness: 5
+- practicality: 3
+- confidence: 4
+- suggested-category: paper-review
+- suggested-tags: [eval, self-improvement, research-agent, safety]
+- status: idea
+
+### 2026-12-15 — EffiMem: 멀티모달 agent memory의 fidelity와 KV cache 비용을 함께 최적화
+- type: paper
+- source: https://arxiv.org/abs/2612.08451
+- why-now: computer-use·GUI agent가 스크린샷 이력을 계속 쌓으면 context/KV 비용이 폭증한다. 무엇을 남기고 버릴지에 대한 시스템적 답이 필요하다.
+- angle: "long-horizon multimodal agent의 메모리 예산 관리" — fidelity vs cache 비용 공동 최적화, 실무 computer-use agent에 적용할 압축 정책을 정리한다.
+- difficulty: high
+- freshness: 5
+- practicality: 4
+- confidence: 3
+- suggested-category: paper-review
+- suggested-tags: [agent-memory, multimodal, kv-cache, computer-use]
+- status: idea
+
+### 2026-12-15 — mirabase: 사람과 agent가 파일·지식·메모리를 공유하는 "Agentic Dropbox"
+- type: tech
+- source: https://github.com/mirabase/mirabase
+- why-now: agent별로 흩어진 memory를 사람 파일 공간과 합치고 agent마다 정밀한 context 권한을 주려는 수요가 커지고 있다.
+- angle: "files in, memory out" — 파일 기반 memory 추출, agent별 context scoping, 기존 RAG/memory 시스템과의 차이를 아키텍처로 정리한다.
+- difficulty: medium
+- freshness: 5
+- practicality: 4
+- confidence: 3
+- suggested-category: tutorial
+- suggested-tags: [agent-memory, knowledge-base, context-engineering]
+- status: idea
+
+### 2026-12-15 — redwitness: prompt injection·poisoned MCP tool을 찾는 LLM 앱 pentest 플랫폼
+- type: tech
+- source: https://github.com/capture0x/redwitness
+- why-now: MCP 도구 생태계가 커지며 poisoned tool description·RAG 데이터 유출이 실제 공격면이 됐다. agent 보안 점검을 자동화하는 오픈소스 도구가 필요하다.
+- angle: "agent 보안 레드팀 파이프라인" — 공격 카탈로그, MCP tool poisoning 탐지, CI에 붙이는 방법을 SARA 등 권한 분리 논문과 연결한다.
+- difficulty: medium
+- freshness: 5
+- practicality: 5
+- confidence: 3
+- suggested-category: tutorial
+- suggested-tags: [agent-security, mcp, prompt-injection, red-teaming]
+- status: idea
+
+### 2026-12-15 — pdfctx: 인덱싱에 LLM 없이 PageIndex급 정확도를 내는 agent용 문서 retrieval
+- type: tech
+- source: https://github.com/StanislavV01/pdfctx
+- why-now: reasoning 기반 PageIndex류 RAG가 인기지만 인덱싱 비용이 크다. LLM 없는 로컬 인덱싱으로 FinanceBench 97%를 주장하는 대안이다.
+- angle: "vectorless/LLM-free 인덱싱 RAG 실험" — 구조 기반 인덱싱 방식, PageIndex와의 비교, 로컬 agent 파이프라인 적용을 repo 소개로 정리한다.
+- difficulty: low
+- freshness: 5
+- practicality: 5
+- confidence: 3
+- suggested-category: project
+- suggested-tags: [rag, document-retrieval, local-first, agent-tools]
+- status: idea
