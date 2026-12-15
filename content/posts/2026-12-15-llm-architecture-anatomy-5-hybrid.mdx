@@ -1,0 +1,482 @@
+---
+title: "LLM 아키텍처 해부 5주차 — 하이브리드: 선형 어텐션, Mamba, Gated DeltaNet 그리고 Sparse Attention"
+date: "2026-12-15T09:50:00+09:00"
+category: "concept"
+tags: ["LLM", "transformer", "inference", "long-context"]
+summary: "KV cache를 줄이는 마지막 두 갈래를 다룬다. 과거를 고정 크기 상태로 압축하는 선형/recurrent 계열(Linear Attention, Mamba, Gated DeltaNet)과 골라서 읽는 sparse attention(DSA, MSA2, QSA)을 비교하고, 직접 돌려 본 토이 코드와 계산으로 상태와 KV cache의 크기를 맞춰 본다."
+series: "LLM 아키텍처 해부"
+seriesOrder: 5
+math: true
+---
+
+[1주차](/blog/2026-12-10-llm-architecture-anatomy-1-map/)에서 2026년 아키텍처 경쟁의 가장 뜨거운 전장이 KV cache 줄이기라고 정리했고, [2주차](/blog/2026-12-10-llm-architecture-anatomy-2-attention-variants/)에서는 GQA, MLA, Sliding Window로 식의 항을 하나씩 줄여 봤다. 거기까지는 전부 **"여전히 토큰마다 K/V를 저장한다"**는 전제 안에서의 절약이었다.
+
+이번 주는 그 전제를 건드리는 두 갈래를 다룬다.
+
+- **상태로 압축하기:** 과거 전체를 크기가 고정된 행렬 하나로 요약해서 들고 다닌다. (Linear Attention, Mamba, Gated DeltaNet)
+- **골라서 읽기:** K/V는 다 저장하되, 쿼리마다 일부만 읽는다. (DeepSeek Sparse Attention, MiniMax MSA2, Qwen QSA)
+
+그리고 2026년 모델은 이 둘을 한 모델 안에서 **섞는다.** Qwen4의 구조(30 DeltaNet + 10 QSA)는 [이전 글](/blog/2026-12-05-qwen4-gated-deltanet-sparse-attention-ngram/)에서 Raschka의 실측과 함께 읽었으니, 여기서는 그 안쪽 부품을 식과 숫자로 뜯어본다.
+
+확인된 수치와 내가 추정한 수치는 구분해서 적었다. 갤러리 카드와 `config.json`에서 직접 읽은 값은 그대로 쓰고, 계산으로 유도한 값에는 "추정"이라고 표시한다.
+
+## 0. 세 가지 방식을 한 표로
+
+| 방식 | 저장하는 것 | 새 토큰마다 읽는 것 | 저장량 증가 | 대표 |
+|---|---|---|---|---|
+| Full attention | 모든 토큰의 K/V | 모든 토큰의 K/V | 토큰 수에 비례 | GQA, MLA |
+| Sparse attention | 모든 토큰의 K/V + 인덱서 key | 골라낸 일부 K/V | 토큰 수에 비례 | DSA, MSA2, QSA |
+| 선형 / recurrent | 고정 크기 상태 | 상태 전체 | 증가 없음 | Linear Attention, Mamba, Gated DeltaNet |
+
+표에서 가장 중요한 줄은 두 번째다. **Sparse attention은 연산과 메모리 대역폭을 줄이지, 저장 용량은 줄이지 않는다.** 이 차이는 5절에서 숫자로 확인한다. 저장 용량 자체를 줄이는 쪽은 세 번째 줄이다.
+
+## 1. Linear Attention, 어텐션이 RNN이 되는 순간
+
+출발점은 Katharopoulos et al.의 *Transformers are RNNs*(2020)다. softmax 어텐션 대신 **커널 feature map의 내적**으로 어텐션을 쓰면, 행렬곱의 결합법칙으로 계산 순서를 바꿀 수 있다. 그러면 복잡도가 시퀀스 길이 $N$에 대해 $O(N^2)$에서 $O(N)$이 되고, 자기회귀 생성에서는 "지금까지의 요약"만 갱신하는 **RNN 형태**가 된다. 논문 초록에는 매우 긴 시퀀스의 자기회귀 예측이 최대 4,000배 빠르다고 보고돼 있다(저자 보고값이며, 내가 재현한 값은 아니다).
+
+Gated DeltaNet 논문은 이 형태를 정규화와 feature map을 생략해서 이렇게 쓴다.
+
+$$
+S_t = S_{t-1} + v_t k_t^{\top}, \qquad o_t = S_t q_t
+$$
+
+여기서 $S_t \in \mathbb{R}^{d_v \times d_k}$가 **상태**다. 새 토큰의 $(k_t, v_t)$를 외적으로 더하기만 하고, 읽을 때는 쿼리 $q_t$를 곱한다. 토큰이 1,000개든 100만 개든 $S$의 크기는 $d_v \times d_k$ 그대로다. KV cache가 "과거를 하나씩 보관하는 서랍장"이라면 상태는 "과거를 계속 덧칠하는 한 장의 칠판"이다.
+
+대가도 명확하다. Gated DeltaNet 논문이 짚듯이 이 구조는 key-value 연상 메모리라서, **저장할 수 있는 직교 key-value 쌍의 수가 차원으로 제한되고**, 시퀀스가 차원보다 길어지면 "memory collision"이 불가피하다. 정확한 검색이 필요한 과제에서 softmax 어텐션이 여전히 유리한 이유다. 그리고 순수 선형 어텐션은 언어 모델링에서 Transformer에 크게 뒤졌다고 논문은 말한다. 그래서 다음 두 가지 개선이 나왔다. 하나는 잊게 하는 것(감쇠), 다른 하나는 덮어쓰게 하는 것(delta rule)이다.
+
+## 2. Mamba와 SSM, 감쇠와 선택
+
+Mamba(Gu & Dao, 2023)는 구조화된 상태 공간 모델(SSM)에서 출발한다. 초록이 짚는 핵심 개선은 두 가지다.
+
+1. **SSM의 파라미터를 입력의 함수로 만든다.** 그러면 모델이 현재 토큰을 보고 "이 정보는 전파하고, 저건 잊자"를 고를 수 있다(selective). 기존 SSM은 이 content-based reasoning이 약했다고 한다.
+2. 입력 의존성 때문에 효율적인 합성곱 형태를 쓸 수 없게 되므로, **recurrent 모드에서 하드웨어 친화적인 병렬 알고리즘**을 설계했다.
+
+논문이 보고한 결과는 추론 처리량이 Transformer 대비 5배, 시퀀스 길이에 선형으로 확장, Mamba-3B가 같은 크기 Transformer를 앞서고 두 배 크기 모델과 맞먹는다는 것이다(전부 저자 보고값).
+
+선형 어텐션 쪽 언어로 옮기면 Mamba2는 위 식에 데이터 의존 감쇠 $\alpha_t \in (0,1)$를 붙인 형태다. Gated DeltaNet 논문이 "specific parameterization을 무시하면"이라는 전제로 이렇게 정리한다.
+
+$$
+S_t = \alpha_t S_{t-1} + v_t k_t^{\top}
+$$
+
+$\alpha_t$는 스칼라라서 **모든 key-value 연상을 똑같은 비율로 잊는다.** 맥락이 바뀔 때 통째로 비우기에는 좋지만, "이 key에 대한 값만 바꾸기"에는 둔하다. 논문은 이를 비효율적인 메모리 활용으로 지적한다.
+
+2026년 갤러리에서 SSM 계열을 쓰는 모델도 있다. Olala v1.0 Mini(6.8B)는 36개 레이어 중 29개가 **Mamba-3**이고 7개가 attention(differential tensor-product attention)이다. Raschka의 비교 글에서 다룬 Nemotron 3 Nano(30B-A3B)는 52개 레이어에서 Mamba-2와 MoE를 번갈아 쌓고 GQA 레이어를 몇 개만 끼운 구조다. 갤러리의 KV cache 계산에서 Mamba-2, DeltaNet, Lightning Attention, xLSTM 레이어는 **0 B/token**으로 센다. 상태가 없어서가 아니라, 상태는 토큰이 늘어도 커지지 않기 때문이다.
+
+## 3. Gated DeltaNet, 지우고 쓰고 잊기
+
+Gated DeltaNet(Yang, Kautz, Hatamizadeh, ICLR 2025)은 두 가지를 합친다. 먼저 **delta rule**이다. 새 $(k_t, v_t)$를 그냥 더하지 않고, key $k_t$에 지금 저장돼 있는 값 $S_{t-1}k_t$를 먼저 지우고 새 값을 쓴다. $\beta_t$는 쓰기 강도다.
+
+$$
+S_t = S_{t-1}\left(I - \beta_t k_t k_t^{\top}\right) + \beta_t v_t k_t^{\top}
+$$
+
+여기에 Mamba2식 감쇠 $\alpha_t$를 곱한 것이 **gated delta rule**이다.
+
+$$
+S_t = S_{t-1}\Big(\alpha_t \left(I - \beta_t k_t k_t^{\top}\right)\Big) + \beta_t v_t k_t^{\top}
+$$
+
+논문의 해석은 이렇다. $\alpha_t \to 0$이면 메모리를 한 번에 비우고, $\alpha_t \to 1$이면 순수한 delta rule이 되어 다른 내용은 건드리지 않고 특정 key의 값만 갱신한다. 감쇠는 **빠른 삭제**, delta rule은 **표적 갱신**이라서 서로 보완적이라는 것이다. 실험 결과로는 Mamba2와 DeltaNet을 언어 모델링, 상식 추론, in-context retrieval, 길이 외삽, 장문 이해에서 일관되게 앞섰다고 보고한다(저자 보고값). 같은 논문이 Gated DeltaNet에 sliding window attention이나 Mamba2를 섞은 **하이브리드**도 제안한다는 점이 6절의 출발점이다.
+
+Raschka가 정리한 블록 구조는 이렇다. $q, k, v$와 두 게이트 $\alpha, \beta$를 선형 층과 가벼운 합성곱, 정규화로 만들고, 어텐션 대신 이 갱신식을 돌린다. 그는 Gated DeltaNet을 "Mamba 스타일 게이트가 붙은 DeltaNet"으로 설명하고, 정확한 content-based 검색은 full attention보다 약하기 때문에 하이브리드에 attention 레이어가 한 층씩 남는다고 말한다. Kimi Linear는 여기서 스칼라 게이트를 **채널별 게이트**(KDA)로 바꾼 변형이다.
+
+### Qwen4의 실제 설정
+
+Qwen4-35B-A3B의 `config.json`(Hugging Face)에서 직접 읽은 값이다.
+
+| 항목 | 값 |
+|---|---|
+| `num_hidden_layers` | 40 |
+| `layer_types` | `linear_attention` 3개, `full_attention` 1개를 10번 반복 |
+| `linear_num_key_heads` / `linear_num_value_heads` | 16 / 32 |
+| `linear_key_head_dim` / `linear_value_head_dim` | 128 / 128 |
+| `linear_conv_kernel_dim` | 4 |
+| `mamba_ssm_dtype` | float32 |
+| 어텐션 층 | `num_attention_heads` 16, `num_key_value_heads` 2, `head_dim` 256 |
+| 인덱서 | `indexer_budget` 2048, `indexer_head_dim` 128, `indexer_n_heads` 4, `indexer_compress_ratio` 4 |
+
+참고로 `full_attention`이라는 이름은 config의 레이어 타입 라벨이고, 갤러리 카드는 이 10개를 Qwen Sparse Attention(QSA)이라고 설명한다. 인덱서 설정(`indexer_*`)이 있는 것이 그 증거다.
+
+## 4. 직접 돌려 보기, 고정 상태와 커지는 KV cache
+
+식만 봐서는 감이 안 오니 순수 파이썬(표준 라이브러리만, Python 3.9)으로 토이 실험을 했다. 세 가지를 본다. 실제 언어 모델이 아니라 **무작위 단위 벡터**로 메커니즘만 확인하는 실험이다. 시드는 고정했다.
+
+```python title="state_vs_kv.py"
+import random, math
+
+random.seed(0)
+
+def zeros(r, c):
+    return [[0.0] * c for _ in range(r)]
+
+def unit(v):
+    n = math.sqrt(sum(x * x for x in v))
+    return [x / n for x in v]
+
+def rand_unit(d):
+    return unit([random.gauss(0, 1) for _ in range(d)])
+
+def matvec(S, k):                      # S: dv x dk, k: dk
+    return [sum(row[j] * k[j] for j in range(len(k))) for row in S]
+
+def lin_update(S, k, v):               # S += v k^T
+    for i in range(len(v)):
+        for j in range(len(k)):
+            S[i][j] += v[i] * k[j]
+
+def delta_update(S, k, v, beta=1.0, alpha=1.0):
+    # gated delta rule: S = S (alpha (I - beta k k^T)) + beta v k^T
+    old = matvec(S, k)                 # S k  (key k 아래 지금 저장된 값)
+    for i in range(len(v)):
+        for j in range(len(k)):
+            S[i][j] = alpha * (S[i][j] - beta * old[i] * k[j]) + beta * v[i] * k[j]
+
+def err(a, b):
+    return math.sqrt(sum((x - y) ** 2 for x, y in zip(a, b)))
+
+# ---- 1) 고정 크기 상태 vs 커지는 KV cache -----------------------------
+d = 16
+S = zeros(d, d)
+kv_cache = []                          # softmax 어텐션은 (k, v)를 전부 저장
+print("== 1. 저장 원소 수: KV cache vs 상태 ==")
+print(f"{'토큰 수 T':>10} {'KV cache(원소)':>16} {'상태 S(원소)':>14}")
+checkpoints = {8, 64, 512, 4096}
+for t in range(1, 4097):
+    k, v = rand_unit(d), rand_unit(d)
+    kv_cache.append((k, v))
+    delta_update(S, k, v, beta=0.5, alpha=0.999)
+    if t in checkpoints:
+        kv_elems = sum(len(a) + len(b) for a, b in kv_cache)
+        s_elems = sum(len(r) for r in S)
+        print(f"{t:>10} {kv_elems:>16} {s_elems:>14}")
+
+# ---- 2) 덮어쓰기: linear attention vs delta rule ----------------------
+print("\n== 2. 같은 key에 값을 다시 쓰면? (d=16) ==")
+k = rand_unit(d); v_old = rand_unit(d); v_new = rand_unit(d)
+S_lin, S_del = zeros(d, d), zeros(d, d)
+for S_, upd in ((S_lin, lin_update), (S_del, delta_update)):
+    upd(S_, k, v_old)
+    upd(S_, k, v_new)
+print("선형 어텐션 오차 |S k - v_new| =", round(err(matvec(S_lin, k), v_new), 4), "(옛 값이 섞여 남는다)")
+print("delta rule  오차 |S k - v_new| =", round(err(matvec(S_del, k), v_new), 4), "(덮어쓰기 성공)")
+
+# ---- 3) 용량: key-value 쌍을 n개 넣고 전부 되읽기 ---------------------
+print("\n== 3. 상태 용량 한계 (d=16, 쌍의 수 n 증가) ==")
+print(f"{'n':>4} {'linear 평균오차':>16} {'delta 평균오차':>16}")
+for n in (4, 8, 16, 32, 64):
+    random.seed(1)
+    keys = [rand_unit(d) for _ in range(n)]
+    vals = [rand_unit(d) for _ in range(n)]
+    S_l, S_d = zeros(d, d), zeros(d, d)
+    for kk, vv in zip(keys, vals):
+        lin_update(S_l, kk, vv)
+        delta_update(S_d, kk, vv)
+    e_l = sum(err(matvec(S_l, kk), vv) for kk, vv in zip(keys, vals)) / n
+    e_d = sum(err(matvec(S_d, kk), vv) for kk, vv in zip(keys, vals)) / n
+    print(f"{n:>4} {e_l:>16.3f} {e_d:>16.3f}")
+```
+
+실제 출력이다.
+
+```text
+== 1. 저장 원소 수: KV cache vs 상태 ==
+    토큰 수 T     KV cache(원소)       상태 S(원소)
+         8              256            256
+        64             2048            256
+       512            16384            256
+      4096           131072            256
+
+== 2. 같은 key에 값을 다시 쓰면? (d=16) ==
+선형 어텐션 오차 |S k - v_new| = 1.0 (옛 값이 섞여 남는다)
+delta rule  오차 |S k - v_new| = 0.0 (덮어쓰기 성공)
+
+== 3. 상태 용량 한계 (d=16, 쌍의 수 n 증가) ==
+   n      linear 평균오차       delta 평균오차
+   4            0.327            0.196
+   8            0.586            0.356
+  16            0.821            0.666
+  32            1.394            0.885
+  64            1.899            1.170
+```
+
+읽는 법은 이렇다.
+
+- **1번:** T=8일 때는 KV cache와 상태가 똑같이 256원소지만(2 × 16 × 8 = 256 = 16 × 16), 4,096 토큰에서는 KV cache가 131,072원소로 512배 커진 반면 상태는 그대로 256원소다. 고정 상태라는 말의 정체가 이것이다.
+- **2번:** 같은 key에 값을 두 번 쓰면 선형 어텐션의 읽기 결과는 $v_{old} + v_{new}$가 되어, 정답과의 거리가 정확히 $\lVert v_{old} \rVert = 1$이다. delta rule은 쓰기 전에 옛 값을 지우므로 0이 나온다. 이 예에서 $\beta = 1$이고 key가 단위 벡터라서 완전히 덮어쓰기가 된다.
+- **3번:** 쌍의 수 $n$이 차원 $d = 16$을 넘어가면 두 방식 모두 오차가 커진다. 상태는 차원으로 제한된 메모리라는 논문의 주장과 같은 방향이다. delta rule이 오차가 더 작지만 마법은 아니다. 이 토이는 $\alpha = 1$(감쇠 없음)이라서 **게이트의 효과는 측정하지 않았다.** 무작위 key라서 서로 직교하지 않는 점도 오차가 0이 아닌 이유다.
+
+이 실험은 "Gated DeltaNet이 좋다"를 증명하지 않는다. 증명하는 것은 구조적 사실 두 가지뿐이다. 상태 크기는 길이와 무관하고, 덮어쓰기는 단순 덧셈과 다르게 동작한다.
+
+## 5. Sparse attention, 저장은 그대로 두고 읽기만 줄이기
+
+### DeepSeek Sparse Attention (DSA)
+
+DeepSeek-V3.2 논문(arXiv 2512.02556)의 DSA는 두 부품으로 이뤄진다. **lightning indexer**와 **fine-grained token selection**이다. 인덱서는 쿼리 토큰 $t$와 이전 토큰 $s$의 점수를 이렇게 계산한다.
+
+$$
+I_{t,s} = \sum_{j=1}^{H^I} w_{t,j} \cdot \mathrm{ReLU}\left(q^{I}_{t,j} \cdot k^{I}_{s}\right)
+$$
+
+인덱서 head 수 $H^I$가 작고 FP8로 구현할 수 있어서 가볍다는 것이 논문의 설명이다. 이 점수의 top-k에 해당하는 K/V 항목만 골라 일반 어텐션을 계산한다. 논문에 따르면 핵심 어텐션 복잡도가 $O(L^2)$에서 $O(Lk)$로 줄고, 인덱서 자체는 여전히 $O(L^2)$이지만 MLA보다 훨씬 싸다.
+
+학습 방식도 눈여겨볼 만하다. DeepSeek-V3.1-Terminus에서 이어서 학습했고 두 단계를 거친다.
+
+| 단계 | 하는 일 | 규모 (논문 보고) |
+|---|---|---|
+| Dense warm-up | 모델은 얼리고 인덱서만 학습. 메인 어텐션 분포를 KL로 따라가게 한다 | 1,000 step, 2.1B 토큰 |
+| Sparse training | 쿼리당 K/V 2,048개만 선택. 모든 파라미터 학습 | 15,000 step, 943.7B 토큰 |
+
+논문은 V3.1-Terminus 대비 성능 저하를 크게 관찰하지 못했다고 보고한다. 구현은 MLA의 MQA 모드 위에 얹는다. 커널 수준에서 K/V 항목 하나를 여러 쿼리가 공유해야 효율적이기 때문이다.
+
+### 저장량은 줄지 않는다
+
+여기서 흔한 오해가 생긴다. "2,048개만 본다면 KV cache도 2,048개만 있으면 되지 않나?" 아니다. 갤러리의 KV cache 계산 글이 같은 점을 짚는다. 인덱서가 지금 2,048개를 고르더라도 **다음 토큰은 완전히 다른 2,048개를 고를 수 있으므로 나머지도 캐시에 남겨야 한다.** 오히려 인덱서 key가 추가된다. 같은 글의 계산으로 DeepSeek V3는 $61 \times (512 + 64) \times 2$ B = 68.625 KiB, V3.2는 인덱서 key 128차원이 더해져 $61 \times (512 + 64 + 128) \times 2$ B = 83.875 KiB다. sparse로 바뀌면서 캐시는 22% 늘었다.
+
+Sparse attention의 이득은 다른 곳에 있다. 새 토큰 하나를 만들 때 **읽어야 하는 K/V 양**(메모리 대역폭)과 어텐션 연산량이 $L$에서 $k$로 줄어든다. 긴 컨텍스트 디코딩은 대부분 대역폭 병목이라서 이쪽이 서빙 비용에 직접 효과가 있다.
+
+### 같은 아이디어의 변주
+
+| 모델 | 선택 방식 | 숫자 출처 |
+|---|---|---|
+| DeepSeek V3.2 | 토큰 단위 top-k, k = 2,048 | 논문 |
+| MiniMax M4 (MSA2) | 인덱서가 key 4개를 1개로 풀링, 16토큰 블록 128개 선택 | 갤러리 카드 |
+| Qwen4 (QSA) | `indexer_budget` 2,048, 인덱서 key를 4토큰에 1개로 풀링 | `config.json`, 갤러리 카드 |
+| GLM-5.4, Tencent Hy4 | DSA + 여러 레이어가 같은 인덱서 선택을 재사용 | 갤러리 카드 |
+
+MSA2의 선택 예산은 16 × 128 = 2,048토큰이어서 DSA의 k와 같은 크기다(내 산수다). QSA의 `indexer_budget`도 2,048이다. QSA가 DSA처럼 토큰 단위로 고르는지, MSA2처럼 블록 단위로 고르는지는 확인한 자료가 없어서 **직접 검증 못함**이다. 같은 계열이라는 것만 말할 수 있다.
+
+### 갤러리 수치 직접 맞춰 보기
+
+Qwen4의 갤러리 수치 20.625 KiB는 "main keys and values plus pooled indexer keys"라고 돼 있다. config 값으로 분해하면 정확히 맞는다.
+
+- 본 KV: QSA 10층 × KV head 2 × head_dim 256 × (K, V) 2 × 2 B = 20,480 B
+- 풀링 인덱서 key: 10층 × (128 / 4) × 2 B = 640 B
+- 합계 21,120 B = 20.625 KiB (아래 코드 출력 참조)
+
+MiniMax M4의 38.25 KiB는 68층 × 288원소 × 2 B로 역산된다. 288을 256(shared-KV MQA 한 벌) + 32(풀링 인덱서 key)로 쪼개면 맞아떨어지지만, 이 분해는 내가 끼워 맞춘 가설이고 M4의 head 차원은 **직접 확인 못했다.** 1주차 표의 MiniMax M4 KV cache 38.25 KiB는 갤러리 카드의 수치와 일치한다.
+
+## 6. 고정 크기 상태 대 KV cache, 숫자로 비교하기
+
+이제 하이브리드가 실제로 얼마나 아끼는지 계산해 보자. 갤러리 방식(bf16, 배치 1)을 따르되, 갤러리가 **일부러 빼는 것**을 따로 센다. 갤러리 계산 글은 제외 항목에 "padding, temporary buffers, fixed-size state"를 명시한다. 즉 Qwen4의 20.625 KiB/token은 **커지는 부분만**의 수치다. 고정 상태는 별도로 얹어야 한다.
+
+```python title="memory_vs_context.py"
+KiB, MiB, GiB = 1024, 1024**2, 1024**3
+
+# ---- 토큰당 KV cache (bf16, 2 byte). 갤러리 계산 방식 그대로 ----------
+def gqa(layers, kv_heads, head_dim):        # K와 V 둘 다 저장
+    return layers * kv_heads * head_dim * 2 * 2
+
+def mla_dsa(layers, latent=512, rope=64, indexer=128):
+    return layers * (latent + rope + indexer) * 2
+
+# Qwen4: config.json 값 (head_dim 256, kv_heads 2, indexer_head_dim 128, compress_ratio 4)
+qwen4_main = gqa(10, 2, 256)                # QSA 레이어 10개
+qwen4_idx  = 10 * (128 // 4) * 2            # 인덱서 key: 4토큰을 1개로 풀링
+qwen4_kv   = qwen4_main + qwen4_idx
+
+# 고정 크기 상태 (추정): 레이어 x value head 32 x (128 x 128) x fp32(4 byte)
+def gdn_state(layers, v_heads=32, dk=128, dv=128, nbytes=4):
+    return layers * v_heads * dk * dv * nbytes
+
+models = {   # 이름: (토큰당 KV bytes, 고정 상태 bytes)
+    "Prelude 9B (36 GQA)":            (gqa(36, 8, 128), 0),
+    "DeepSeek V3.2 (61 MLA+DSA)":     (mla_dsa(61), 0),
+    "Qwen3-Next 80B (12 attn+36 GDN)":(gqa(12, 2, 256), gdn_state(36)),
+    "Qwen4 35B-A3B (10 QSA+30 GDN)":  (qwen4_kv, gdn_state(30)),
+    "(가정) Qwen4를 40층 전부 full GQA": (gqa(40, 2, 256), 0),
+}
+
+print("== 토큰당 KV cache ==")
+for name, (kv, st) in models.items():
+    print(f"{name:34s} {kv/KiB:8.3f} KiB/token   고정 상태 {st/MiB:6.1f} MiB")
+print("Qwen4 분해: 본 KV", qwen4_main, "B + 인덱서", qwen4_idx, "B =", qwen4_kv, "B =", qwen4_kv/KiB, "KiB")
+print("GigaChat 4 검산 (16 MLA/DSA):", mla_dsa(16)/KiB, "KiB")
+print("DR-Tulu2 검산 (8 GQA, 4 KV head, dim 256):", gqa(8, 4, 256)/KiB, "KiB")
+print("MiniMax M4 역산 (68층 x (256+32) 원소 x 2B):", 68*(256+32)*2/KiB, "KiB")
+
+# ---- 컨텍스트 길이별 사용자 1명당 총량 --------------------------------
+print("\n== 사용자 1명당 캐시+상태 (GiB) ==")
+ctxs = [8192, 131072, 1048576]
+print(f"{'모델':34s}" + "".join(f"{c:>12,}" for c in ctxs))
+for name, (kv, st) in models.items():
+    row = "".join(f"{(kv*c + st)/GiB:12.3f}" for c in ctxs)
+    print(f"{name:34s}{row}")
+
+# ---- 상태가 KV보다 커지는 지점 -----------------------------------------
+kv, st = models["Qwen4 35B-A3B (10 QSA+30 GDN)"]
+print("\nQwen4: KV cache가 고정 상태 크기를 넘는 토큰 수 =", round(st / kv))
+
+# ---- 디코딩 한 스텝에서 어텐션이 읽는 토큰 수 (top-k 2048) ----------------
+print("\n== 새 토큰 1개 생성 시 쿼리가 attend하는 KV 항목 수 ==")
+k = 2048
+print(f"{'T':>10} {'full':>10} {'top-k=2048':>12} {'배율':>8}")
+for T in ctxs:
+    sel = min(T, k)
+    print(f"{T:>10,} {T:>10,} {sel:>12,} {T/sel:>8.1f}x")
+print("MSA2 선택 예산: 16 x 128 =", 16 * 128, "토큰")
+```
+
+실제 출력이다.
+
+```text
+== 토큰당 KV cache ==
+Prelude 9B (36 GQA)                 144.000 KiB/token   고정 상태    0.0 MiB
+DeepSeek V3.2 (61 MLA+DSA)           83.875 KiB/token   고정 상태    0.0 MiB
+Qwen3-Next 80B (12 attn+36 GDN)      24.000 KiB/token   고정 상태   72.0 MiB
+Qwen4 35B-A3B (10 QSA+30 GDN)        20.625 KiB/token   고정 상태   60.0 MiB
+(가정) Qwen4를 40층 전부 full GQA          80.000 KiB/token   고정 상태    0.0 MiB
+Qwen4 분해: 본 KV 20480 B + 인덱서 640 B = 21120 B = 20.625 KiB
+GigaChat 4 검산 (16 MLA/DSA): 22.0 KiB
+DR-Tulu2 검산 (8 GQA, 4 KV head, dim 256): 32.0 KiB
+MiniMax M4 역산 (68층 x (256+32) 원소 x 2B): 38.25 KiB
+
+== 사용자 1명당 캐시+상태 (GiB) ==
+모델                                       8,192     131,072   1,048,576
+Prelude 9B (36 GQA)                      1.125      18.000     144.000
+DeepSeek V3.2 (61 MLA+DSA)               0.655      10.484      83.875
+Qwen3-Next 80B (12 attn+36 GDN)          0.258       3.070      24.070
+Qwen4 35B-A3B (10 QSA+30 GDN)            0.220       2.637      20.684
+(가정) Qwen4를 40층 전부 full GQA              0.625      10.000      80.000
+
+Qwen4: KV cache가 고정 상태 크기를 넘는 토큰 수 = 2979
+
+== 새 토큰 1개 생성 시 쿼리가 attend하는 KV 항목 수 ==
+         T       full   top-k=2048       배율
+     8,192      8,192        2,048      4.0x
+   131,072    131,072        2,048     64.0x
+ 1,048,576  1,048,576        2,048    512.0x
+MSA2 선택 예산: 16 x 128 = 2048 토큰
+```
+
+(출력 표의 열 정렬은 한글 폭 때문에 약간 어긋나 보일 수 있다. 숫자는 그대로다.)
+
+확인된 부분과 추정한 부분을 구분하면 이렇다.
+
+| 항목 | 상태 |
+|---|---|
+| Prelude 144 KiB, Qwen4 20.625 KiB, Qwen3-Next 24 KiB, GigaChat 4 22 KiB, DR-Tulu2 32 KiB | 갤러리 수치와 일치함을 확인 (GigaChat 4는 DeepSeek V3.2와 같은 MLA 차원 512 + 64와 인덱서 128을 가정한 검산) |
+| DeepSeek V3.2의 83.875 KiB | 갤러리 계산 글의 수식과 동일 |
+| Qwen4, Qwen3-Next의 고정 상태 60 MiB, 72 MiB | **추정.** value head마다 $d_k \times d_v$ = 128 × 128 상태를 두고, config의 `mamba_ssm_dtype`이 float32라는 점을 따라 fp32로 계산했다. 실제 구현의 상태 배치와 dtype은 코드를 열어 확인하지 못했다. 합성곱 상태(커널 4)는 뺐다 |
+| "(가정) 40층 전부 full GQA" | 실존하는 모델이 아니라 비교용 가정 |
+
+숫자에서 읽을 점은 네 가지다.
+
+1. **하이브리드의 절약은 어텐션 레이어 비율이 결정한다.** 40층 중 10층만 어텐션이므로 본 KV가 80 KiB에서 20 KiB로 정확히 4분의 1이 된다. sparse로 바꿔도 이 부분은 변하지 않는다(오히려 인덱서 key 0.625 KiB가 더해진다).
+2. **상태는 공짜가 아니다.** 추정치 기준 Qwen4는 사용자 1명당 60 MiB의 고정 상태를 먼저 깔고 시작한다. KV cache가 이를 넘는 지점은 약 2,979토큰이다. 짧은 컨텍스트에서는 하이브리드의 메모리 이점이 크지 않을 수 있다. 8K에서도 0.220 GiB 중 0.059 GiB(60 MiB)가 상태다.
+3. **컨텍스트가 길수록 격차가 벌어진다.** 1M 토큰에서 Prelude 구조는 144 GiB, Qwen4 구조는 약 20.7 GiB다. 이는 구조만 비교한 값이고, 두 모델의 품질이 같다는 뜻이 아니다.
+4. **Sparse가 줄이는 것은 읽는 양이다.** 쿼리가 attend하는 항목 수는 1M에서 512분의 1이다.
+
+### 디코딩 한 스텝에서 읽는 바이트
+
+메모리 용량과 별개로, 토큰 하나를 만들 때 **읽는 바이트**(대역폭)도 중요하다. Qwen4 구조를 가정해 하한을 계산했다. 인덱서가 풀링 key를 전부 훑는다고 가정했고, 가중치와 상태 쓰기, 합성곱 상태는 뺐다.
+
+```python title="decode_bandwidth.py"
+MiB = 1024**2
+entry = 2 * 256 * 2 * 2                # 층 1개, 토큰 1개의 K+V (KV head 2, dim 256, bf16)
+state = 30 * 32 * 128 * 128 * 4        # GDN 상태 (추정, fp32)
+print(f"{'T':>9} {'full 40층':>12} {'sparse KV':>10} {'인덱서':>8} {'상태':>6} {'하이브리드 합':>12} {'배율':>7}")
+for T in (8192, 131072, 1048576):
+    full   = 40 * T * entry
+    kv     = 10 * min(T, 2048) * entry
+    idx    = 10 * (T // 4) * 128 * 2   # 인덱서가 풀링 key를 전부 훑는다고 가정 (bf16)
+    hybrid = kv + idx + state
+    print(f"{T:>9,} {full/MiB:>9.0f}MiB {kv/MiB:>7.0f}MiB {idx/MiB:>5.0f}MiB {state/MiB:>3.0f}MiB {hybrid/MiB:>9.0f}MiB {full/hybrid:>6.1f}x")
+```
+
+```text
+        T     full 40층  sparse KV      인덱서     상태      하이브리드 합      배율
+    8,192       640MiB      40MiB     5MiB  60MiB       105MiB    6.1x
+  131,072     10240MiB      40MiB    80MiB  60MiB       180MiB   56.9x
+1,048,576     81920MiB      40MiB   640MiB  60MiB       740MiB  110.7x
+```
+
+흥미로운 점이 두 가지 보인다. 첫째, 1M에서 배율이 512배(attend 항목 수)가 아니라 약 111배로 줄어든다. 인덱서가 모든 풀링 key를 훑는 비용(640 MiB)이 새 병목으로 올라오기 때문이다. DSA 논문이 "인덱서는 여전히 $O(L^2)$"라고 한 말의 바이트 버전이다. Qwen4가 인덱서 key를 4토큰에 1개로 풀링하는 이유가 이것으로 설명된다고 보지만, 설계 의도를 밝힌 자료는 읽지 못했다(이 부분은 내 해석이다). 둘째, 상태 60 MiB는 짧은 컨텍스트에서 눈에 띄는 고정 비용이다.
+
+이 계산은 토이 수준의 하한 추정이고, 실제 속도는 커널 구현과 하드웨어에 좌우된다. 실측 속도는 [이전 글](/blog/2026-12-05-qwen4-gated-deltanet-sparse-attention-ngram/)의 Raschka 측정(DGX Spark, 8K 컨텍스트에서 dense 27B 대비 생성 약 4.8배)을 보면 된다. 그 숫자에는 MoE 효과도 섞여 있다.
+
+## 7. 하이브리드 비율 읽기
+
+왜 섞을까. 선형 레이어는 싸지만 정밀 검색에 약하고(1절, 3절), full attention은 정확하지만 비싸다. 둘의 성질이 반대라서 섞는 것이다. Gated DeltaNet 논문도 sliding window attention이나 Mamba2와의 하이브리드가 학습 효율과 성능을 함께 끌어올렸다고 보고한다.
+
+갤러리 카드에서 레이어 구성이 나온 하이브리드를 모아 비율을 계산했다.
+
+```python title="hybrid_ratio.py"
+# (모델, 선형/recurrent 레이어 수, 어텐션 레이어 수, 갤러리 KV cache KiB/token)
+cards = [
+    ("Qwen4 35B-A3B",    30, 10, 20.625),
+    ("Nous Arete 27B",   48, 16, 64.0),
+    ("DR-Tulu2 4B",      24,  8, 32.0),
+    ("Olmicro 2.7B",     24,  6, 24.0),
+    ("GigaChat 4",       48, 16, 22.0),
+    ("Olala v1.0 Mini",  29,  7, 15.3125),
+]
+print(f"{'모델':18s} {'선형:어텐션':>10s} {'어텐션 비율':>10s} {'KV KiB/token':>13s}")
+for name, lin, att, kv in cards:
+    g = lin / att
+    print(f"{name:18s} {lin:>4}:{att:<4} {att/(lin+att):>10.1%} {kv:>13}   (선형 {g:.2f} : 1)")
+```
+
+```text
+모델                     선형:어텐션     어텐션 비율  KV KiB/token
+Qwen4 35B-A3B        30:10        25.0%        20.625   (선형 3.00 : 1)
+Nous Arete 27B       48:16        25.0%          64.0   (선형 3.00 : 1)
+DR-Tulu2 4B          24:8         25.0%          32.0   (선형 3.00 : 1)
+Olmicro 2.7B         24:6         20.0%          24.0   (선형 4.00 : 1)
+GigaChat 4           48:16        25.0%          22.0   (선형 3.00 : 1)
+Olala v1.0 Mini      29:7         19.4%       15.3125   (선형 4.14 : 1)
+```
+
+| 모델 | 선형/recurrent 레이어 | 어텐션 레이어 | 비고 (갤러리 카드) |
+|---|---|---|---|
+| Qwen4 35B-A3B | Gated DeltaNet 30 | QSA 10 | 3:1 반복, 어텐션은 sparse |
+| Nous Arete 27B | DeltaNet 48 | gated GQA 16 | Qwen3.8-27B 기반 파인튜닝 |
+| DR-Tulu2 4B | Gated DeltaNet 24 | full GQA 8 | Qwen3.5-4B 기반 |
+| Olmicro 2.7B | Gated DeltaNet 24 | full GQA 6 | 4:1 반복, 위치 인코딩 없음 |
+| GigaChat 4 | Gated DeltaNet 48 | gated MLA + DSA 16 | 인덱서가 쿼리당 최대 2,048토큰 선택 |
+| Olala v1.0 Mini | Mamba-3 29 | DiffTPA 7 | 인수분해 캐시, 15.3125 KiB |
+
+관찰된 사실은 **3:1(어텐션 25%) 근처로 수렴했다**는 점이다. 6개 중 4개가 정확히 25%이고, 나머지도 20% 안팎이다. 다만 **왜 하필 3:1인지**를 보여주는 ablation은 내가 읽은 자료에 없어서 이유는 **직접 검증 못함**이다. 비율이 같은 것은 관찰이고, 그것이 최적이라는 증거는 아니다.
+
+두 가지를 덧붙인다.
+
+- **비율은 KV cache의 다이얼이다.** 6절에서 보았듯 본 KV는 어텐션 레이어 수에 정비례한다. Olmicro처럼 비율을 20%로 낮추면 KV가 더 줄지만 정밀 검색은 더 약해질 수 있다(이 부분은 추론이고 이 글에서 실험하지 않았다).
+- **선형 레이어만이 답은 아니다.** Tencent Hy4-flash는 선형 레이어 대신 sliding window를 싼 레이어로 쓴다. 갤러리 카드의 레이어 구성은 sparse MLA 2개 + 10 × (sliding window MLA 3개 + sparse MLA 1개)이고, 글로벌 캐시는 12층분이다. 12 × (512 + 64 + 128 / 4) × 2 B = 14.25 KiB로 갤러리 수치와 맞는다(풀링 인덱서 가정은 내 검산이다). 싼 레이어를 무엇으로 두느냐(선형 상태 vs 창)의 선택이 다를 뿐 "싼 레이어 3 : 비싼 레이어 1"이라는 틀은 비슷하다.
+
+2주차의 sliding window와 이번 주의 선형 레이어는 모두 "대부분의 레이어에서 먼 과거를 포기하고 일부 레이어에 맡긴다"는 같은 철학의 다른 구현이다.
+
+## 8. 하이브리드 카드를 읽는 질문 5개
+
+새 모델 카드에서 아래 순서로 읽으면 구조가 빠르게 분류된다.
+
+1. 선형/recurrent 레이어가 있나? 있다면 Gated DeltaNet, Mamba-2/3, Lightning 중 무엇인가?
+2. 어텐션 레이어는 몇 개이고 비율은? (본 KV 크기를 정한다)
+3. 그 어텐션은 full인가, sparse인가? sparse라면 선택 예산(k)과 인덱서 key 크기는?
+4. 갤러리의 KV cache/token에 **고정 상태가 빠져 있다**는 점을 기억했나? 짧은 컨텍스트와 동시 사용자 수에서는 이쪽이 중요하다.
+5. 정밀 검색(긴 문서에서 정확히 찾기)을 벤치마크로 확인했나? 선형 레이어의 약점이 여기에 나온다.
+
+## 9. 다음 단계에 대한 예고
+
+이번 주까지가 "KV cache를 어떻게 줄이는가"라는 큰 질문에 대한 답이다. 정리하면 항을 줄이거나(GQA, MLA), 저장 범위를 줄이거나(sliding window), 저장을 상태로 바꾸거나(선형), 읽기만 줄이는(sparse) 방법이 있고, 2026년 모델은 이것들을 쌓는다. Qwen4는 선형 + sparse, GigaChat 4는 선형 + MLA + DSA다.
+
+이번 주 내용은 [3주차 위치 정보](/blog/2026-12-15-llm-architecture-anatomy-3-positional-encoding/)와도 이어진다. Olmicro는 위치 인코딩 없이 학습했고 Qwen4 config에는 `partial_rotary_factor` 0.25가 있다. 선형 레이어가 순서 정보를 상태 갱신 자체에서 얻는다면, 남은 어텐션 레이어의 위치 인코딩은 어떻게 설계해야 할까. 이 질문은 위치 정보와 하이브리드를 함께 놓고 읽어야 풀린다. Qwen4의 MoE 부분(config 기준 256 전문가 중 토큰당 8개 활성)은 [4주차](/blog/2026-12-15-llm-architecture-anatomy-4-moe/)의 주제다.
+
+6주차에서는 정규화, KV 공유, 레이어 반복, n-gram 테이블 같은 "기타" 부품을 다룬다. Qwen4의 20B n-gram 테이블이 거기서 다시 등장한다.
+
+## 5주차 과제
+
+- [ ] `state_vs_kv.py`의 3번 실험에서 `delta_update`에 `alpha=0.9`를 주고 쌍의 수 $n$을 늘려 가며, 게이트가 오차에 어떤 영향을 주는지 직접 재 본다. 이 글에서는 측정하지 않았다.
+- [ ] Qwen3-Next 또는 Qwen4의 Hugging Face 구현(`modeling_*.py`)에서 recurrent state의 shape과 dtype을 찾아, 이 글의 60 MiB, 72 MiB 추정이 맞는지 확인하고 틀렸다면 어디가 달랐는지 적는다.
+- [ ] 갤러리에서 하이브리드 모델 2개를 골라 `config.json`의 `layer_types`로 선형 : 어텐션 비율을 세고, `memory_vs_context.py`를 고쳐 컨텍스트 8K / 128K / 1M에서 캐시 + 상태를 계산한다.
+- [ ] DeepSeek-V3.2 논문 2.1절을 읽고, 인덱서 점수에 softmax 대신 ReLU를 쓰는 이유(논문은 처리량이라고 밝힌다)를 한 문단으로 정리한다.
+
+## 참고
+
+- Katharopoulos et al., [Transformers are RNNs: Fast Autoregressive Transformers with Linear Attention](https://arxiv.org/abs/2006.16236) (ICML 2020)
+- Gu & Dao, [Mamba: Linear-Time Sequence Modeling with Selective State Spaces](https://arxiv.org/abs/2312.00752) (2023)
+- Yang, Kautz, Hatamizadeh, [Gated Delta Networks: Improving Mamba2 with Delta Rule](https://arxiv.org/abs/2412.06464) (ICLR 2025)
+- DeepSeek-AI, [DeepSeek-V3.2: Pushing the Frontier of Open Large Language Models](https://arxiv.org/abs/2512.02556) (2025)
+- Sebastian Raschka, [LLM Architecture Gallery](https://sebastianraschka.com/llm-architecture-gallery/) · [KV cache 계산 설명](https://sebastianraschka.com/llm-architecture-gallery/kv-cache-calculations/) · [Qwen4 35B-A3B 카드](https://sebastianraschka.com/llm-architecture-gallery/models/qwen4-35b-a3b/) · [MiniMax M4 카드](https://sebastianraschka.com/llm-architecture-gallery/models/minimax-m4-2-74t-a66b/)
+- Sebastian Raschka, [The Big LLM Architecture Comparison](https://magazine.sebastianraschka.com/p/the-big-llm-architecture-comparison) (Qwen3-Next, Kimi Linear, Nemotron 3 섹션)
+- Qwen4-35B-A3B [config.json](https://huggingface.co/Qwen/Qwen4-35B-A3B/blob/main/config.json), Qwen3-Next-80B-A3B [config.json](https://huggingface.co/Qwen/Qwen3-Next-80B-A3B-Instruct/blob/main/config.json)
+- 이전 글: [Qwen4-35B-A3B 읽기](/blog/2026-12-05-qwen4-gated-deltanet-sparse-attention-ngram/) · [1주차 전체 지도](/blog/2026-12-10-llm-architecture-anatomy-1-map/) · [2주차 어텐션 변형](/blog/2026-12-10-llm-architecture-anatomy-2-attention-variants/)

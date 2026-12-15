@@ -1,0 +1,568 @@
+---
+title: "LLM 아키텍처 해부 6주차 — 기타 부품: 정규화, KV 공유, 레이어 반복, n-gram 테이블, Hyper-Connections, MTP"
+date: "2026-12-15T10:00:00+09:00"
+category: "concept"
+tags: ["LLM", "transformer", "training", "inference"]
+summary: "큰 축(어텐션, 위치, MoE, 하이브리드)에 들어가지 않는 부품 6개를 한 번에 정리한다. RMSNorm과 QK-Norm, OLMo 2의 정규화 배치, KV 공유, 레이어 반복, n-gram/Engram 테이블, Hyper-Connections, MTP 헤드가 각각 어떤 병목을 풀고 무엇을 내주는지, 갤러리 수치와 직접 돌린 계산으로 읽는다."
+series: "LLM 아키텍처 해부"
+seriesOrder: 6
+---
+
+[1주차](/blog/2026-12-10-llm-architecture-anatomy-1-map/) 체크리스트의 마지막 질문은 "이상한 부품이 있나?"였다. 어텐션([2주차](/blog/2026-12-10-llm-architecture-anatomy-2-attention-variants/)), 위치 정보([3주차](/blog/2026-12-15-llm-architecture-anatomy-3-positional-encoding/)), MoE([4주차](/blog/2026-12-15-llm-architecture-anatomy-4-moe/)), 하이브리드([5주차](/blog/2026-12-15-llm-architecture-anatomy-5-hybrid/))는 한 주씩 쓸 만큼 큰 축이지만, 모델 카드를 읽다 보면 그 사이사이에 작은 부품이 계속 끼어든다. `RMSNorm`, `QK-Norm`, "KV sharing", "layers 27–54 run twice", "n-gram embeddings", "four-stream mHC", "MTP layer" 같은 문구들이다.
+
+이번 주는 그 잔부품 6개를 한 번에 정리한다. 결론부터 말하면, 6개는 **서로 다른 병목**을 푼다.
+
+| 부품 | 건드리는 것 | 얻는 것 | 치르는 대가 |
+|---|---|---|---|
+| 정규화 (RMSNorm, QK-Norm, 배치) | 블록 안 연산 순서와 값의 크기 | 학습 안정성 | 거의 없음 |
+| KV 공유 | 층마다 따로 저장하던 K/V | KV cache 절감 | 모델 용량 감소 |
+| 레이어 반복 | 같은 가중치를 다시 실행 | 파라미터 대비 더 깊은 계산 | 지연시간이 횟수에 비례 |
+| n-gram / Engram 테이블 | 연산 없이 늘리는 저장 용량 | 지식 용량 | 메모리, 해시 충돌 |
+| Hyper-Connections | residual stream의 폭 | 표현력, 학습 안정성 | 활성 메모리 |
+| MTP 헤드 | 학습 목표, 디코딩 방식 | 학습 신호, 디코딩 속도 | 추가 모듈 |
+
+## 0. 읽는 법과 출처
+
+- **갤러리 수치:** [LLM Architecture Gallery](https://sebastianraschka.com/llm-architecture-gallery/)의 카드(12월 14일 갱신판)와 Hugging Face `config.json`에서 가져왔다.
+- **표기:** 직접 돌려서 얻은 숫자는 "직접 계산", 논문이나 글에 적힌 숫자는 "보고값", 확인하지 못한 것은 "직접 검증 못함"으로 적는다.
+- **1주차 수치 재확인:** GLM-5.4는 레이어 27–54(28개)를 두 번 돌려 앞 26 + 28×2 + 뒤 24 = 106번 적용, 고유 레이어는 78개다. Qwen4의 n-gram 테이블은 20B, Tencent Hy4-flash의 Engram은 63.5B다. 모두 오늘 갤러리 카드와 일치했다.
+- **개념 태그 수:** 갤러리는 카드마다 개념 태그를 달아 둔다. 2026년 카드 104개의 HTML에서 직접 센 값은 `RMSNorm` 103, `QK-Norm` 44, `MTP` 35, `mHC` 8, `KV Sharing` 5, `Looped Transformer` 4다. n-gram/Engram은 태그가 없어서 카드 설명에 등장하는 모델을 세었더니 7개였다.
+
+## 1. 정규화 RMSNorm, QK-Norm, 배치 위치
+
+### 1.1 RMSNorm
+
+GPT-2의 LayerNorm은 평균을 빼고 분산으로 나눈 뒤 scale과 bias를 곱한다. RMSNorm은 평균 빼기와 bias를 없앤다.
+
+```
+LayerNorm(x) = (x - mean(x)) / sqrt(var(x) + eps) * γ + β
+RMSNorm(x)   = x / sqrt(mean(x²) + eps) * γ
+```
+
+Raschka는 RMSNorm을 "LayerNorm의 단순화 버전, 학습 파라미터가 더 적다"고 정리한다. 그리고 OLMo 2 논문에는 흥미로운 문장이 있다. 이전 OLMo가 쓰던 non-parametric LayerNorm과 RMSNorm을 비교한 ablation에서 **차이가 없었고**, "안전한 방법에 정착하고 싶어서" RMSNorm으로 돌아왔다고 한다(§3.3.1). 내 해석으로는 RMSNorm이 압도적으로 좋아서가 아니라, 충분히 싸고 충분히 안정적이라서 표준이 된 것이다. 갤러리에서도 2026년 카드 104개 중 103개에 RMSNorm 태그가 붙어 있다.
+
+### 1.2 QK-Norm
+
+QK-Norm은 어텐션 안에서 query와 key에 RMSNorm을 한 번 더 거는 것이다. Raschka의 코드 발췌 기준으로 `head_dim` 단위로 적용하고, **RoPE를 적용하기 전**에 한다. 아이디어 자체는 2023년 Scaling Vision Transformers 논문(Dehghani et al.)에서 왔다.
+
+왜 필요할까. OLMo 2 논문은 이렇게 쓴다. q와 k를 정규화하면 "어텐션 로짓이 너무 커져서 학습 loss가 발산하는 것"을 막는다. 로짓은 `q·k / sqrt(d)`이니, q나 k의 크기가 커지면 softmax가 한 토큰에 몰려 버린다. 구현은 모델마다 조금씩 다르다.
+
+| 모델 (갤러리 카드 설명) | QK-Norm 변형 |
+|---|---|
+| Prelude 9B, Qwen3 계열 | `head_dim` 단위 RMSNorm (표준형) |
+| Domyn Edge 3.93B | key에만 학습 scale을 둔다 |
+| Meta Muse Spark Open | scale이 없는 (scaleless) QK-Norm |
+| Inkling 2 Small | Q/K L2 clipping |
+| MiniMax M2 (Raschka 글) | norm 크기를 `head_dim × 헤드 수`로 잡아서, scale 벡터가 head마다 따로 있다 |
+
+QK-Norm 태그가 붙은 카드는 104개 중 44개다. RMSNorm과 달리 아직 "전원 채택"은 아니다. 예를 들어 DeepSeek-V3는 QK-Norm 대신 MLA의 압축 latent 뒤에 RMSNorm을 추가했다(V3 논문 §4.2).
+
+### 1.3 Pre-Norm, Post-Norm, 그리고 OLMo 2 방식
+
+정규화를 **어디에** 두느냐에 따라 residual 흐름이 달라진다. `f`는 어텐션이나 FFN이다.
+
+```
+Post-Norm (원조 Transformer) : x = Norm(x + f(x))
+Pre-Norm  (GPT-2 이후 표준)   : x = x + f(Norm(x))
+OLMo 2 (inside-residual)     : x = x + Norm(f(x))
+Sandwich  (Gemma, Olmicro 등) : x = x + Norm_post(f(Norm_pre(x)))
+```
+
+- **Pre-Norm**이 퍼진 이유는 Xiong et al.(2020, Raschka 인용)이 보인 대로, 초기화 시점의 gradient가 안정적이고 warm-up에 덜 민감하기 때문이다.
+- **OLMo 2**는 정규화를 sublayer **출력**으로 옮겼다. Raschka의 표현으로는 "Post-Norm의 한 갈래"인데, 원조 Post-Norm과 달리 정규화가 residual 연결 **안쪽**에 있어서 residual stream 자체는 정규화를 거치지 않는다. 갤러리의 OLMo 2 7B 카드도 "inside-residual post-norm"이라고 적는다. 이 방식은 OLMo 2 논문에 따르면 Liu et al.(2021)이 먼저 제안했다.
+- **Sandwich**는 앞뒤 둘 다 두는 방식이다. Raschka는 Gemma 3의 배치를 "Pre-Norm과 Post-Norm의 좋은 점을 같이 취한 것"으로 설명한다. 정확한 residual 안팎 위치는 모델마다 다를 수 있어서 위 식은 개념 도식이다(Gemma 구현 코드는 직접 검증 못함).
+
+OLMo 2 논문이 바꾼 것을 Table 1 기준으로 정리하면 이렇다.
+
+| | OLMo-0424 | OLMo 2 |
+|---|---|---|
+| Layer Norm 종류 | non-parametric LayerNorm | RMSNorm |
+| Layer Norm 적용 위치 | 입력 | **출력** |
+| Q/K 처리 | QKV clipping | **QK-Norm** |
+
+그리고 한계도 같이 읽어야 한다. 논문은 "reordered norm과 QK-norm은 **각각 따로는** 좋은 결과를 내지 못했고, 둘을 함께 쓸 때 gradient norm의 증가와 spike가 개선됐다"고 쓴다. Figure 7 캡션의 보고값으로는 spike score가 0.108에서 0.069로 줄었다. Raschka도 같은 점을 지적한다. 그림이 두 변경을 같이 보여 주므로 **배치 변경 하나의 효과는 분리되지 않는다.**
+
+2026년에는 이 흐름이 더 다양해졌다.
+
+| 모델 | 정규화 배치 (출처) |
+|---|---|
+| Prelude, Qwen3 계열 | Pre-Norm + QK-Norm (카드의 "Qwen3 구조를 따른다"와 QK-Norm 표기에 근거한 추정) |
+| OLMo 2, OLMo 3 | inside-residual post-norm + QK-Norm (갤러리, Raschka) |
+| Gemma 3, Gemma 4 | Pre + Post (Raschka) |
+| Olmicro 2.7B | 토큰 믹서와 FFN 모두 앞뒤에 RMSNorm (갤러리) |
+| Reflection Beam, Kolibri-1, LFM3 | sandwich RMSNorm. Beam은 depth-scaled residual도 사용 (갤러리) |
+| Arcee Trinity Large | 두 번째 norm의 gain을 약 1/sqrt(L)로 초기화하는 depth-scaled sandwich norm (Raschka) |
+| Tencent Hy4-flash | `config.json`에 `sandwich_norm: true`, `qk_norm: true` |
+
+### 직접 계산해 보기 RMSNorm, QK-Norm, 출력 정규화
+
+세 가지를 numpy로 확인했다. 아래 코드는 numpy 1.26에서 그대로 실행한 것이다. 마지막 실험은 OLMo 2 실험의 재현이 아니라, "정규화를 가지 출력에 두면 무엇이 달라지는가"를 보는 **장난감 실험**이다.
+
+```python title="norms.py"
+import numpy as np
+
+rng = np.random.default_rng(0)
+
+def layernorm(x, eps=1e-6):
+    m = x.mean(-1, keepdims=True)
+    v = x.var(-1, keepdims=True)
+    return (x - m) / np.sqrt(v + eps)
+
+def rmsnorm(x, eps=1e-6):
+    return x / np.sqrt((x ** 2).mean(-1, keepdims=True) + eps)
+
+# 1) 평균이 0이면 거의 같고, 평균이 크면 달라진다
+for mean in (0.0, 3.0):
+    x = rng.normal(mean, 1.0, size=(1000, 4096))
+    diff = np.abs(layernorm(x) - rmsnorm(x)).max()
+    print(f"입력 평균 {mean}: 최대 차이 {diff:.4f}, "
+          f"LN 출력 평균 {layernorm(x).mean():+.4f}, RMS 출력 평균 {rmsnorm(x).mean():+.4f}")
+
+# 2) 파라미터 수 (Prelude 9B 모양 가정: hidden 4096, 36층, 층당 norm 2개 + QK-Norm 2개(head_dim 128), 마지막 norm 1개)
+hidden, layers, head_dim = 4096, 36, 128
+rms_params = layers * (2 * hidden + 2 * head_dim) + hidden
+ln_params = rms_params * 2          # LayerNorm은 weight + bias
+print(f"RMSNorm 파라미터 {rms_params:,} / LayerNorm 가정 {ln_params:,} / 전체 9.095B 대비 {rms_params/9.095e9:.5%}")
+
+# 3) QK-Norm: q, k 크기가 커져도 어텐션 로짓이 묶이는가
+d, n_keys = 128, 1000
+for scale in (1, 10, 100):
+    q = rng.normal(0, scale, size=(d,))
+    k = rng.normal(0, scale, size=(n_keys, d))
+    raw = k @ q / np.sqrt(d)
+    qn, kn = rmsnorm(q), rmsnorm(k)
+    nrm = kn @ qn / np.sqrt(d)
+    sm = lambda z: np.exp(z - z.max()) / np.exp(z - z.max()).sum()
+    print(f"scale {scale:>3}: 로짓 최대 {np.abs(raw).max():9.1f} (softmax 최대확률 {sm(raw).max():.3f}) | "
+          f"QK-Norm 후 {np.abs(nrm).max():5.2f} (최대확률 {sm(nrm).max():.3f}), 이론 상한 {np.sqrt(d):.2f}")
+
+# 4) 토이 실험: 가지(branch) 가중치 스케일을 키웠을 때 residual stream 크기
+def run(style, w_scale, L=64, h=512):
+    x = rng.normal(0, 1, size=(256, h))
+    for _ in range(L):
+        W1 = rng.normal(0, 1/np.sqrt(h), size=(h, h))
+        W2 = rng.normal(0, 1/np.sqrt(h), size=(h, h)) * w_scale   # 출력 projection 스케일
+        f = lambda z: np.tanh(z @ W1) @ W2
+        x = x + f(rmsnorm(x)) if style == "pre" else x + rmsnorm(f(x))
+    return np.sqrt((x ** 2).mean())
+
+for s in (1, 10):
+    print(f"출력 projection x{s:<2}: pre-norm 최종 RMS {run('pre', s):7.2f} | 출력 정규화(OLMo 2식) 최종 RMS {run('post', s):7.2f}")
+```
+
+```text title="실행 결과"
+입력 평균 0.0: 최대 차이 0.0734, LN 출력 평균 -0.0000, RMS 출력 평균 -0.0002
+입력 평균 3.0: 최대 차이 4.2935, LN 출력 평균 -0.0000, RMS 출력 평균 +0.9487
+RMSNorm 파라미터 308,224 / LayerNorm 가정 616,448 / 전체 9.095B 대비 0.00339%
+scale   1: 로짓 최대       4.0 (softmax 최대확률 0.013) | QK-Norm 후  4.01 (최대확률 0.011), 이론 상한 11.31
+scale  10: 로짓 최대     312.8 (softmax 최대확률 0.867) | QK-Norm 후  3.25 (최대확률 0.014), 이론 상한 11.31
+scale 100: 로짓 최대   32606.8 (softmax 최대확률 1.000) | QK-Norm 후  3.27 (최대확률 0.016), 이론 상한 11.31
+출력 projection x1 : pre-norm 최종 RMS    5.11 | 출력 정규화(OLMo 2식) 최종 RMS    8.07
+출력 projection x10: pre-norm 최종 RMS   50.23 | 출력 정규화(OLMo 2식) 최종 RMS    8.08
+```
+
+읽는 포인트는 네 가지다.
+
+1. 입력 평균이 0이면 LayerNorm과 RMSNorm의 차이는 작다(최대 0.07). 평균이 3이면 크게 달라진다. RMSNorm은 평균을 빼지 않으므로 출력 평균이 3/sqrt(10) ≈ 0.949로 남는다. 학습된 모델의 hidden state가 평균 0에 가깝다면 평균 빼기를 생략해도 잃는 게 적다는 뜻이다. 이게 "RMSNorm이 충분하다"는 직관이다.
+2. 정규화 파라미터는 전체의 0.003% 수준이다. Prelude 구조라고 가정했을 때 약 30만 개다. 정규화는 파라미터 때문이 아니라 **메모리 접근과 학습 안정성**의 문제다.
+3. q, k 크기가 10배가 되면 softmax 최대 확률이 0.87로, 100배가 되면 1.000(사실상 one-hot)으로 몰린다. QK-Norm을 걸면 입력 크기와 상관없이 로짓이 3–4 안팎이고 이론 상한(sqrt(128) ≈ 11.31) 아래에 머문다. 단, 이건 scale 파라미터를 1로 둔 경우다. 학습된 scale이 커지면 상한도 따라 커진다.
+4. 장난감 residual 스택에서 출력 projection 크기를 10배로 키우면 Pre-Norm의 최종 RMS는 5.11에서 50.23으로 따라 커졌다. 출력 정규화 방식은 8.07과 8.08로 거의 변하지 않았다. 가지의 출력 크기가 가중치 스케일에 덜 민감하다는 직관만 확인한 것이고, OLMo 2가 실제로 그 메커니즘으로 안정화됐는지는 이 실험으로 알 수 없다.
+
+## 2. KV 공유
+
+2주차의 식을 다시 꺼낸다.
+
+```
+KV cache / 토큰 = 레이어 수 × KV head 수 × head 차원 × 2 (K와 V) × 바이트 수
+```
+
+[2주차](/blog/2026-12-10-llm-architecture-anatomy-2-attention-variants/)는 head 수(GQA), 차원(MLA), 토큰 수(sliding window)를 줄였다. KV 공유는 **레이어 수 항**을 건드린다. 뒤쪽 레이어가 K/V를 새로 만들지 않고 앞쪽 레이어의 K/V를 가져다 쓴다.
+
+### 2.1 어떻게 동작하나
+
+Raschka의 설명에 따르면 Gemma 4의 방식은 이렇다.
+
+- 뒤쪽 레이어는 **K/V projection을 계산하지 않는다.** 가장 최근의 "KV를 직접 만든 레이어" 중 **같은 종류의 어텐션**(sliding은 sliding, full은 full)의 K/V 텐서를 재사용한다.
+- **query projection은 자기 것을 쓴다.** 그래서 층마다 다른 어텐션 패턴을 만들 수 있다.
+- 이 아이디어를 Gemma 4가 처음 낸 건 아니다. Brandon et al.의 Cross-Layer Attention(NeurIPS 2024)이 원조다. 이 논문의 초록 보고값은 1B와 3B 모델을 처음부터 학습해서, MQA 위에 인접 층 K/V 공유를 얹으면 **KV cache를 2배 더 줄이면서 정확도는 MQA와 거의 같았다**는 것이다.
+
+| 모델 | 구성 (갤러리, Raschka) |
+|---|---|
+| Gemma 4 E2B | 35층. 앞 15층만 K/V 계산, 뒤 20층은 재사용. 뒤 20층은 MLP 폭을 6,144에서 12,288로 키움 (갤러리) |
+| Gemma 4 E4B | 42층. 앞 24층이 K/V 계산, 뒤 18층 공유 (Raschka). 갤러리는 KV cache를 56 KiB/토큰으로 적는다 |
+| DeepSeek-V4.1-Flash | 디코더의 global KV를 encoder 마지막 상태에서 가져온다. 3.125 KiB/토큰 (갤러리) |
+| Mistral Large 4 | MLA + sparse attention에 cross-layer KV sharing. 80.75 KiB/토큰 (갤러리) |
+
+E2B의 6,144 → 12,288 이야기가 흥미롭다. K/V projection을 없애 아낀 파라미터를 FFN으로 돌려 쓴 것으로 보인다(카드는 사실만 적고 의도는 적지 않으므로 이 해석은 내 추측이다).
+
+### 직접 계산해 보기 KV 공유를 Prelude에 적용한다면
+
+2주차에서 계산한 Prelude 9B(36층, KV head 8, head 차원 128)에 공유를 가상으로 적용해 본다. 아래는 **가정 계산**이다. Prelude는 실제로 KV 공유를 쓰지 않는다.
+
+```python title="kv_sharing.py"
+KiB = 1024
+
+def kv_per_token(layers_with_own_kv, kv_heads, head_dim, bytes_=2):
+    return layers_with_own_kv * kv_heads * head_dim * 2 * bytes_   # K와 V
+
+# --- A. KV 공유 (Prelude 9B 모양을 빌린 가정 계산, 실제 Prelude는 KV 공유를 쓰지 않는다) ---
+L, kvh, hd, hidden = 36, 8, 128, 4096
+base = kv_per_token(L, kvh, hd)
+print(f"공유 없음      : {base/KiB:6.1f} KiB/토큰, 128K에서 {base*131072/2**30:5.2f} GiB")
+for name, owners in [("2개 층당 1벌", 18), ("E2B식(35층 중 15층만 계산)", round(L * 15 / 35))]:
+    kv = kv_per_token(owners, kvh, hd)
+    saved_params = (L - owners) * 2 * hidden * kvh * hd      # 불필요해진 K, V projection
+    print(f"{name:<26}: {kv/KiB:6.1f} KiB/토큰, 128K에서 {kv*131072/2**30:5.2f} GiB, "
+          f"K/V projection {saved_params/1e6:6.1f}M 파라미터 절약({saved_params/9.095e9:.2%})")
+```
+
+```text title="실행 결과"
+공유 없음      :  144.0 KiB/토큰, 128K에서 18.00 GiB
+2개 층당 1벌                  :   72.0 KiB/토큰, 128K에서  9.00 GiB, K/V projection  151.0M 파라미터 절약(1.66%)
+E2B식(35층 중 15층만 계산)       :   60.0 KiB/토큰, 128K에서  7.50 GiB, K/V projection  176.2M 파라미터 절약(1.94%)
+```
+
+층 36개 중 18개만 K/V를 만들면 KV cache가 정확히 반으로 줄어 128K에서 18 GiB가 9 GiB가 된다. 대신 K/V projection 약 1.5억 개가 필요 없어진다. 전체 9.1B의 1.7%다. Raschka가 Gemma 4 E2B에서 128K 기준 약 2.7 GB 절감이라고 쓴 것도 같은 구조다(그의 그림 기준이며 직접 재현하지는 않았다).
+
+### 2.2 "공유"라는 단어가 붙은 다른 것들
+
+갤러리에는 `KV Sharing`(5개 카드) 말고 `IndexShare` 태그도 7개 카드에 있다. 이름이 비슷해서 헷갈리지만 다르다.
+
+- **KV 공유**는 K/V **텐서**를 다시 쓴다. KV cache가 줄어든다.
+- **IndexShare / index reuse**는 DeepSeek Sparse Attention이 "어느 토큰을 볼지" 고른 **인덱서 결과**를 여러 층이 다시 쓴다. GLM-5.2 카드는 "인덱서 결과를 다음 3개 층에 재사용해 1M 토큰 sparse attention을 싸게 만든다"고 적는다. 카드가 말하는 이득은 sparse attention의 계산 비용, 즉 인덱서 쪽이다. KV 텐서를 공유한다는 설명은 아니다.
+
+그리고 한 가지 더 있다. GLM-5.4의 두 번째 pass는 첫 pass에서 고른 sparse key/value를 다시 읽는다(카드 설명). 레이어 반복이 시간축에서 KV를 공유하는 셈이다. 다음 절에서 이어서 본다.
+
+### 2.3 대가
+
+KV 공유는 근사다. Raschka가 지적하듯 모델 용량이 줄어드는데, 이를 검증한 Cross-Layer Attention 논문의 결과는 작은 모델(1B, 3B)에서의 것이다. 1T급 모델에서도 똑같이 "거의 공짜"인지는 이 글의 자료만으로는 알 수 없다.
+
+## 3. 레이어 반복
+
+레이어 반복(looped transformer)의 원리, Inkling 2 Mini의 속도 실측, "그냥 층을 늘리면 안 되나"에 대한 답은 [Looped Transformer 읽기](/blog/2026-12-15-looped-transformers-model7-astra-inkling/)에서 이미 다뤘다. 여기서는 그 글에 없는 것, 즉 **갤러리에 올라온 모델들의 구조 비교와 계산량 따져 보기**만 한다.
+
+### 3.1 모델마다 다르게 반복한다
+
+갤러리에서 `Looped Transformer` 태그가 붙은 카드는 4개다.
+
+| 모델 | 앞 | 반복 구간 × 횟수 | 뒤 | 반복 시 추가로 붙는 장치 (카드 설명) |
+|---|---|---|---|---|
+| GLM-5.4 | 26 | 28 × 2 | 24 | 두 번째 pass는 첫 pass가 고른 sparse K/V와 자기 128토큰 window를 본다. pass별 gate가 residual에 들어가는 양을 조절 |
+| Inkling 2 Mini | 6 | 12 × 3 | 6 | 세 pass 모두 앞 6층의 출력에서 시작. 2, 3번째 pass는 이전 pass의 gated message도 받는다 |
+| NVIDIA Dory1.0 | 8 | 20 × 2 | 8 | 반복 전마다 입력 stack의 출력을 다시 주입. nGPT 방식의 L2 정규화 residual |
+| Nanbeige 4.2 | 0 | 22 × 2 | 0 | 22층 stack을 그대로 두 번 (config의 `num_loops`: 2) |
+
+그냥 같은 블록을 다시 돌리는 모델은 Nanbeige 하나뿐이다. 나머지는 입력 재주입, gate, sparse K/V 재사용 같은 **반복을 안정시키는 장치**를 붙였다. 같은 hidden state를 계속 통과시키면 값이 제어되지 않기 때문일 것이라고 짐작하지만, 카드는 이유를 적지 않는다.
+
+### 직접 계산해 보기 층 적용 횟수, 활성 파라미터, KV cache
+
+```python title="loops.py"
+KiB = 1024
+
+def kv_per_token(layers_with_own_kv, kv_heads, head_dim, bytes_=2):
+    return layers_with_own_kv * kv_heads * head_dim * 2 * bytes_   # K와 V
+
+# --- B. 레이어 반복: 층 수 vs 계산량 ---
+#          (이름, 앞 구간, 반복 구간, 반복 횟수, 뒤 구간)  ← 갤러리 카드 수치
+models = [("GLM-5.4", 26, 28, 2, 24), ("Inkling 2 Mini", 6, 12, 3, 6),
+          ("Dory1.0", 8, 20, 2, 8), ("Nanbeige 4.2", 0, 22, 2, 0)]
+print(f"\n{'모델':<15}{'고유 층':>8}{'층 적용':>8}{'배율':>7}")
+for n, pre, loop, k, post in models:
+    distinct, applied = pre + loop + post, pre + loop * k + post
+    print(f"{n:<15}{distinct:>8}{applied:>8}{applied/distinct:>6.2f}x")
+
+# Inkling 2 Mini: 고유 활성 3.4B, 토큰당 가중치 활성 5.4B (갤러리)
+per_pass = (5.4 - 3.4) / (3 - 1)
+print(f"\nInkling 2 Mini 반복 1회당 추가 활성 파라미터 ≈ {per_pass:.1f}B, 층 수 배율 2.00x vs 활성 배율 {5.4/3.4:.2f}x")
+
+# Nanbeige 4.2: config(22층, KV head 8, head_dim 128, loops 2)로 KV cache 재계산
+per_layer = kv_per_token(1, 8, 128)
+print(f"Nanbeige 4.2 층당 {per_layer/KiB:.0f} KiB x 22층 x 2회 = {per_layer*22*2/KiB:.0f} KiB/토큰 (갤러리 176 KiB)")
+print(f"Nanbeige 4.2 FLOPs/토큰 ≈ 2 x 3B x 2회 = {2*3e9*2/1e9:.0f} GFLOPs, 저장 파라미터 3B (같은 계산량의 44층 일반 모델이면 약 6B)")
+```
+
+```text title="실행 결과"
+모델                 고유 층    층 적용     배율
+GLM-5.4              78     106  1.36x
+Inkling 2 Mini       24      48  2.00x
+Dory1.0              36      56  1.56x
+Nanbeige 4.2         22      44  2.00x
+
+Inkling 2 Mini 반복 1회당 추가 활성 파라미터 ≈ 1.0B, 층 수 배율 2.00x vs 활성 배율 1.59x
+Nanbeige 4.2 층당 4 KiB x 22층 x 2회 = 176 KiB/토큰 (갤러리 176 KiB)
+Nanbeige 4.2 FLOPs/토큰 ≈ 2 x 3B x 2회 = 12 GFLOPs, 저장 파라미터 3B (같은 계산량의 44층 일반 모델이면 약 6B)
+```
+
+여기서 세 가지를 읽을 수 있다.
+
+1. **1주차 수치가 맞다.** GLM-5.4는 78개 고유 레이어로 106번 적용(1.36배)한다. Inkling 2 Mini는 24개로 48번(2.00배)이다.
+2. **층 수 배율과 계산량 배율은 다르다.** Inkling 2 Mini의 층 적용 횟수는 2.00배인데, 갤러리의 토큰당 활성 파라미터(고유 3.4B, 가중치 활성 5.4B)로 계산한 배율은 1.59배다. 반복되는 건 가운데 12층뿐이고, 임베딩, 출력 헤드, 앞뒤 12층은 한 번만 계산하는 고정비이기 때문이다. 같은 숫자에서 역산한 반복 1회당 추가 활성 파라미터는 1.0B로, [Raschka의 노트](https://sebastianraschka.com/blog/2026/inkling-2-mini-base-looped-transformer.html)에서 인용한 "반복마다 약 1.0B"와 일치한다.
+3. **반복은 파라미터를 아끼지 KV cache를 아끼지 않는다.** Nanbeige 4.2의 `config.json`(22층, KV head 8, head 차원 128)으로 계산하면 층당 4 KiB × 22층 × 2회 = 176 KiB이고, 이는 갤러리 카드의 176 KiB와 같다. 즉 갤러리 수치는 반복 횟수만큼 KV를 곱한 값이다(실제 구현이 pass마다 KV를 따로 저장하는지는 직접 검증 못함). GLM-5.4가 두 번째 pass에서 첫 pass의 sparse K/V를 다시 읽도록 설계한 것은 아마 이 문제 때문일 것이다. 이 해석은 내 추측이다.
+
+## 4. n-gram과 Engram 테이블
+
+[Qwen4 읽기](/blog/2026-12-05-qwen4-gated-deltanet-sparse-attention-ngram/)에서 "35B라는 이름이 20B n-gram 테이블 때문에 오해를 부른다"는 이야기를 했다. 이번에는 이 테이블이 **무엇인지**를 풀어 본다.
+
+### 4.1 동작 원리
+
+n-gram 테이블(DeepSeek-V4.1과 Tencent Hy4-flash 카드는 Engram이라고 부른다)은 **직전 토큰 몇 개의 조합**을 키로 삼아 큰 임베딩 테이블에서 벡터를 꺼내 hidden state에 더하는 모듈이다. Engram 논문 초록은 이를 "고전적인 N-gram 임베딩을 O(1) 조회로 현대화한 것"이라고 소개한다. 각 부품의 근거는 이렇다.
+
+- **키는 토큰 ID 조합:** Hy4-flash 카드는 "네 개의 층이 연속 토큰의 쌍과 삼중쌍에 대한 학습된 벡터를 조회한다"고 적는다. `config.json`에는 `engram_max_ngram_size: 3`, `engram_layer_ids: [2, 12, 22, 32]`(42층 중 네 층), `engram_n_head_per_ngram: 8`, `engram_n_embed_per_ngram: 768`이 있다.
+- **해시 + 다중 head:** Qwen3.8-Flash-Next 카드는 "약 3.2억 행, 16개 해시 head"라고 쓴다. 테이블 크기는 어휘 크기의 거듭제곱이 될 수 없으니, 키를 해시해서 고정된 행 수에 매핑한다는 뜻이다. head를 여러 개 두는 건 해시 충돌의 영향을 나누기 위한 것으로 이해한다.
+- **게이트:** GateRQ 논문(양자화 연구) 초록은 "조회한 각 행의 크기를 gate가 조절한다"고 적는다. 즉 가져온 벡터를 그대로 더하지 않고, 현재 문맥에 따라 얼마나 쓸지 정한다.
+- **Qwen4의 위치:** 카드는 "2번 층에서 bigram과 trigram 임베딩이 이웃 토큰 정보를 더한다"고 적고, config에는 `ngram_size: 3`, `heads_per_ngram: 8`, `ngram_vocab_size_base: 10000000`이 있다.
+
+개념 스케치를 적으면 이렇다. 실제 구현이 아니라 위 근거들을 합친 그림이다.
+
+```
+키   = hash(token[t-1], token[t])              # 2-gram, 3-gram은 3개 토큰
+행들 = [ table[head][ hash_head(키) ] for head in range(8) ]
+벡터 = concat(행들)                             # 768차원 (head당 96차원이라고 가정)
+h    = h + gate(h) * project(벡터)              # 지정된 몇 개 층에서만
+```
+
+핵심은 **연산이 거의 없고 주소가 토큰 ID만으로 정해진다**는 점이다. Engram 논문은 이 "결정적 주소"가 실행 중 호스트 메모리에서의 prefetch를 가능하게 한다고 쓴다.
+
+### 4.2 왜 쓰나 논문 보고값
+
+Engram 논문(arXiv 2601.07372)은 "MoE가 조건부 **계산**으로 용량을 키운다면, Engram은 조건부 **메모리**라는 또 하나의 희소성 축"이라고 주장한다. 초록의 보고값은 다음과 같다. 모두 저자가 보고한 값이고 이 글에서 재현한 것은 아니다.
+
+- 계산과 메모리 사이 예산 배분에서 **U자 모양의 scaling law**가 나온다.
+- 27B 규모로 키운 Engram 모델이 **파라미터 수와 FLOPs가 같은 MoE 베이스라인**보다 낫다.
+- 지식 과제(MMLU +3.4)보다 추론(BBH +5.0)과 코드·수학(HumanEval +3.0, MATH +2.4)에서 더 크게 좋아졌다.
+- 앞쪽 층이 "정적인 지식을 계산으로 복원하는 일"에서 풀려나 사실상 깊이가 늘어난 효과가 있고, 지역 의존성을 조회에 넘기니 어텐션이 전역 문맥에 집중해서 Multi-Query NIAH가 84.2에서 97.0으로 올랐다.
+
+같은 계열의 선행 연구로 Meituan의 "Scaling Embeddings Outperforms Scaling Experts"(arXiv 2601.21204)도 있다. 초록에 따르면 LongCat-Flash-Lite(총 68.5B, 활성 약 3B)는 30B 넘는 파라미터를 임베딩에 쓴다. 제3자 논문(GateRQ)은 DeepSeek-V4.1-Flash에서 Engram을 제거하면 PopQA가 36.8점 떨어진다고 보고한다. 지식이 이 테이블에 상당히 실려 있다는 간접 증거다.
+
+### 직접 계산해 보기 Hy4-flash의 Engram은 얼마나 크고, 토큰당 얼마나 읽나
+
+Hy4-flash `config.json`의 행 수와 차원으로 크기를 환산하고, 갤러리의 63.5B와 맞춰 본다. head당 차원은 768 / 8 = 96이라고 **가정**했다.
+
+```python title="engram.py"
+import json
+
+# --- A. Engram 테이블 크기와 토큰당 읽는 양 (Hy4-flash config.json 기준) ---
+c = json.load(open("hy4.json"))["text_config"]            # Hugging Face의 tencent/Hy4-flash config
+dim = c["engram_n_embed_per_ngram"] // c["engram_n_head_per_ngram"]   # 768 / 8 = 96 (head별 균등 분할 가정)
+rows = sum(sum(h) for orders in c["engram_layer_head_vocab_sizes"].values() for h in orders)
+params = rows * dim
+layers = len(c["engram_layer_ids"])
+orders = c["engram_max_ngram_size"] - 1                   # 2-gram, 3-gram
+heads = c["engram_n_head_per_ngram"]
+print(f"Engram 행 수 {rows:,}, 차원 {dim} -> {params/1e9:.2f}B 파라미터 (갤러리 63.5B), bf16 {params*2/2**30:.0f} GiB")
+per_token = layers * orders * heads * dim * 2
+print(f"토큰당 읽는 행: {layers}층 x {orders}차수 x {heads}head = {layers*orders*heads}개, {per_token/1024:.1f} KiB "
+      f"(테이블 전체의 {per_token/(params*2):.1e})")
+for name, ng, total in [("Hy4-flash", 63.5, 220), ("DeepSeek-V4.1-Flash", 196, 552 + 196),
+                        ("Qwen4", 20, 35 + 20), ("LongCat-2.5", 135, 1600)]:
+    print(f"  {name:<20} n-gram/Engram {ng:>6.1f}B / 전체 {total:>5}B = {ng/total:.1%}")
+
+# 활성 비율은 분모(backbone이냐 전체냐)에 따라 달라진다
+print(f"  Hy4-flash 활성 11.3B: 전체 대비 {11.3/220:.1%}, backbone 대비 {11.3/155.5:.1%} | "
+      f"DeepSeek-V4.1-Flash 디코드 16B: backbone 대비 {16/552:.1%}, Engram 포함 대비 {16/748:.1%}")
+```
+
+```text title="실행 결과"
+Engram 행 수 660,006,416, 차원 96 -> 63.36B 파라미터 (갤러리 63.5B), bf16 118 GiB
+토큰당 읽는 행: 4층 x 2차수 x 8head = 64개, 12.0 KiB (테이블 전체의 9.7e-08)
+  Hy4-flash            n-gram/Engram   63.5B / 전체   220B = 28.9%
+  DeepSeek-V4.1-Flash  n-gram/Engram  196.0B / 전체   748B = 26.2%
+  Qwen4                n-gram/Engram   20.0B / 전체    55B = 36.4%
+  LongCat-2.5          n-gram/Engram  135.0B / 전체  1600B = 8.4%
+  Hy4-flash 활성 11.3B: 전체 대비 5.1%, backbone 대비 7.3% | DeepSeek-V4.1-Flash 디코드 16B: backbone 대비 2.9%, Engram 포함 대비 2.1%
+```
+
+- 환산한 크기는 63.36B로 갤러리의 63.5B와 약 0.2% 차이로 맞는다. 차이는 게이트와 projection 같은 나머지 파라미터일 것으로 짐작한다(직접 검증 못함).
+- bf16으로 118 GiB다. 그런데 토큰당 읽는 건 64개 행, 12 KiB뿐이다. 테이블 전체의 1억분의 1이다. **용량은 거대한데 접근은 듬성듬성하다.** 이것이 Raschka가 Qwen4 테이블을 SSD에 두고도(`--lazy-mode on`) 생성 속도 손실을 3.5–5%로 막을 수 있었던 이유로 보인다([측정값은 Qwen4 글 참고](/blog/2026-12-05-qwen4-gated-deltanet-sparse-attention-ngram/)).
+- 전체 대비 n-gram 비중은 모델마다 크게 다르다. Hy4-flash 29%, DeepSeek-V4.1-Flash 26%, Qwen4 36%(핵심 35B + 20B 기준), LongCat-2.5 8%다.
+- 활성 비율은 **분모에 무엇을 넣느냐**에 따라 달라진다. Hy4-flash의 활성 11.3B는 전체 대비 5.1%, backbone 대비 7.3%다. 헤드라인 숫자를 읽을 때 테이블이 총 파라미터에 들어 있는지 먼저 봐야 한다.
+
+### 4.3 대가
+
+- **메모리:** 테이블이 RAM이나 GPU 메모리에 올라가면 그대로 차지한다. Qwen4의 로드 직후 메모리가 같은 35B-A3B 계열보다 약 12 GiB 큰 것이 그 증거다([Qwen4 글](/blog/2026-12-05-qwen4-gated-deltanet-sparse-attention-ngram/)).
+- **해시 충돌:** 서로 다른 n-gram이 같은 행을 쓸 수 있다. head를 여러 개 두는 것이 부분적인 대응이지만, 충돌이 어느 정도 영향을 주는지는 이 글의 자료로는 알 수 없다.
+- **고정된 지역 문맥:** n이 2–3이라서 "바로 앞 두세 토큰"에 대한 정보만 준다. 먼 문맥을 읽는 일은 여전히 어텐션 몫이다.
+
+## 5. Hyper-Connections
+
+### 5.1 아이디어
+
+지금까지 residual 연결은 `x = x + f(x)` 한 줄이었다. Hyper-Connections(ByteDance Seed, 2024)는 이 **residual stream을 n개로 복제**하고, 층 입력을 만들 때와 출력을 되돌릴 때 학습된 가중치로 섞는다. 논문의 식은 이렇다. H는 n × d 크기의 "hyper hidden matrix"이고, `B`, `A_m`, `A_r`이 학습되는 값이다.
+
+```
+층 입력   = A_m^T · H                  # n개 stream을 하나로 합침 (1 × d)
+H_new    = B^T ⊗ f(층 입력)  +  A_r^T · H
+           ↑ 층 출력을 n개 stream에 나눠 쓰기   ↑ stream끼리 섞기
+```
+
+논문이 짚는 동기는 Pre-Norm과 Post-Norm이 "gradient vanishing과 representation collapse 사이의 시소"를 탄다는 것이다. 논문은 Pre-Norm과 Post-Norm이 모두 n=1인 HC의 **고정된(학습 안 되는) 특수 경우**임을 보이고, 이 연결 강도를 학습하게 하자고 제안한다. 실제로 n=1이고 `B`, `A_m`, `A_r`이 모두 1이면 `x + f(x)`가 된다.
+
+여기에 **sequential-parallel duality**도 있다. 학습된 행렬이 어떤 모양이냐에 따라 인접한 층이 순차적으로도, 병렬로도 배치된다. 정적(static) 버전은 학습 후 고정되고, 동적(dynamic) 버전은 입력마다 연결 가중치가 바뀐다.
+
+### 5.2 논문 보고값
+
+OLMo-1B를 500B 토큰 학습한 Table 1(V2 검증 loss, 작을수록 좋음)에서 expansion rate별 결과다.
+
+| 설정 | V2 loss | 해석 |
+|---|---|---|
+| baseline | 2.811 | 기준 |
+| DHC × 1 | 2.819 | **baseline보다 나쁘다** |
+| DHC × 2 | 2.802 | 개선 |
+| DHC × 4 | 2.781 | 개선, 논문의 기본값 |
+| DHC × 8 | 2.778 | 4보다 거의 안 좋아진다 |
+
+n=1은 오히려 나쁘고, 2부터 좋아지며 4 이후는 이득이 포화한다. 논문은 n=1에서는 시소 문제가 남는다고 설명한다.
+
+- **7B 규모:** OLMo-7B의 V2 loss가 2.581에서 2.559로, 다운스트림 평균이 70.1에서 71.0으로 올랐다(Table 5).
+- **MoE:** OLMoE-1B-7B + DHC×4는 500B 토큰 학습 시점에서 baseline보다 **1.8배 빨리 수렴**하고 ARC-Challenge가 6점 올랐다고 초록과 Figure 1이 보고한다.
+- **비용:** FLOPs는 OLMo-7B 13.3647G에서 13.3844G(+0.147%), OLMoE-1B-7B는 +0.208%다(Raschka 글은 이 13.36G → 13.38G를 "OLMo MoE"라고 적었지만, 논문 Table 5와 8에서는 dense OLMo-7B의 값이다). 파라미터 증가는 OLMo-1B DHC×4 기준 약 39만 개(+0.033%)다. **그러나 활성 메모리는 다르다.** 같은 논문의 Table 9에서 OLMo-1B DHC×4는 학습 시 측정 메모리가 41.11GB에서 51.86GB로 **+26.1%** 늘었다. FLOPs가 "거의 공짜"라는 요약만 보면 놓치는 부분이다. Raschka도 같은 지적을 한다. 넓어진 residual은 저장하고 옮겨야 하니 비용이 산술보다 메모리 트래픽과 구현 복잡도로 나타난다.
+
+### 5.3 mHC와 2026년의 채택
+
+DeepSeek의 **mHC**(Manifold-Constrained HC, arXiv 2512.24880)는 HC가 residual의 항등 매핑(identity mapping)을 깨뜨려 대규모 학습에서 불안정하고 메모리 접근 비용이 크다는 문제를 풀려는 후속이다. 논문 초록은 residual 연결 공간을 특정 manifold에 사영해 항등 매핑을 복구하면서 인프라 최적화를 함께 했다고 쓴다. Raschka의 요약으로는 residual mixing 행렬을 **doubly stochastic**(원소가 음수가 아니고 행과 열의 합이 1) 행렬로 제한하며, 27B 실험에서 n=4일 때 학습 시간 오버헤드가 6.7%였다고 한다(그의 글에서 인용한 값이고, mHC 논문 본문은 직접 읽지 않았다).
+
+| 모델 | 갤러리 설명 |
+|---|---|
+| DeepSeek-V4.1-Flash (그리고 V4 계열) | Single-Pass mHC가 attention과 MoE sublayer마다 residual stream 4개를 섞는다 |
+| ERNIE 5.5 Flash Base | attention과 latent MoE 주변에 4-stream mHC |
+| GLM-5.3-Flash | 4-stream mHC |
+| Tencent Hy4 | 4-stream identity Hyper-Connections (iHC). `config.json`에 `enable_ihc: true`, `hc_mult: 4` |
+| Qwen4 | mHC가 아니라 "gated residual"로 분류. 카드는 "gated residual read마다 네 residual branch에 RMSNorm을 적용해 섞는다"고 적고, config에 `hc_count: 4`, `hc_lowrank: 256` |
+
+갤러리의 `mHC` 태그는 8개 카드, `Gated Residuals` 태그는 3개 카드다. 대부분 stream 수가 4로 같다. iHC의 정확한 정의와 Qwen4의 gated residual이 논문 HC와 어디가 같고 다른지는 직접 검증 못했다.
+
+### 직접 계산해 보기 n이 1인 특수 경우와 비용
+
+논문 식을 그대로 코드로 옮겨, n=1일 때 Pre-Norm residual과 같아지는지 확인한다. 그다음 동적 HC의 추가 파라미터 식을 OLMo-1B(hidden 2048, 16층으로 가정)에 적용해 논문 Table 7의 값과 맞춰 보고, 같은 식을 Hy4-flash 모양에 적용해 본다. 마지막 계산은 논문 형태를 빌린 추정이다. 실제 iHC의 파라미터 수와는 다를 수 있다.
+
+```python title="hc.py"
+import numpy as np
+
+# --- A. Hyper-Connections: n=1이면 pre-norm residual과 같은가 ---
+def rms(x): return x / np.sqrt((x**2).mean(-1, keepdims=True) + 1e-6)
+
+def hc_layer(H, f, B, Am, Ar):
+    """논문 식: H_new = B^T f(Am^T H) + Ar^T H.  H: (n, d)"""
+    return np.outer(B, f(Am @ H)) + Ar.T @ H
+
+rng = np.random.default_rng(0)
+d = 16
+W = rng.normal(0, 0.3, size=(d, d))
+f = lambda x: np.tanh(rms(x) @ W)            # norm + 변환 (pre-norm 가지)
+x = rng.normal(size=(1, d))
+residual = x + f(x)
+hc1 = hc_layer(x, f, B=np.array([1.0]), Am=np.array([1.0]), Ar=np.array([[1.0]]))
+print("\nn=1 HC 와 pre-norm residual 최대 차이:", float(np.abs(hc1 - residual).max()))
+
+def dhc_params(n, hidden, layers):
+    """모듈당 정적 (n + n + n*n) + 동적 hidden*(n+2), 층마다 모듈 2개 (attention, FFN)"""
+    return 2 * layers * ((n + n + n * n) + hidden * (n + 2))
+
+print("OLMo-1B DHC4 (hidden 2048, 16층) 추가 파라미터:", f"{dhc_params(4, 2048, 16):,}", "(논문 Table 7: 0.0003940B)")
+n, hidden, nl = 4, 3072, 42                  # Hy4-flash: hc_mult 4, hidden 3072, 42층
+print(f"Hy4-flash 모양에 같은 식을 적용하면 약 {dhc_params(n, hidden, nl)/1e6:.2f}M개, "
+      f"residual 상태는 {n}배 (토큰당 {n*hidden*2/1024:.0f} KiB vs {hidden*2/1024:.0f} KiB, bf16)")
+```
+
+```text title="실행 결과"
+n=1 HC 와 pre-norm residual 최대 차이: 0.0
+OLMo-1B DHC4 (hidden 2048, 16층) 추가 파라미터: 393,984 (논문 Table 7: 0.0003940B)
+Hy4-flash 모양에 같은 식을 적용하면 약 1.55M개, residual 상태는 4배 (토큰당 24 KiB vs 6 KiB, bf16)
+```
+
+n=1 확인은 정의에 대입한 것이라 당연한 결과지만, "Pre-Norm이 HC의 특수 경우"라는 문장이 식으로 무슨 뜻인지 손으로 확인하는 데는 도움이 된다. 파라미터 식은 393,984개로 논문의 0.0003940B와 네 자리까지 맞는다. 이 식을 믿는다면 Hy4-flash 모양에서도 추가 파라미터는 150만 개 남짓으로 전체 220B에 비해 무시할 수준이다. 진짜 비용은 파라미터가 아니라 **residual 상태가 n배가 되는 것**이고, 이것이 위에서 본 +26% 학습 메모리의 출처다.
+
+## 6. MTP 헤드
+
+### 6.1 DeepSeek-V3의 MTP
+
+MTP(Multi-Token Prediction)는 각 위치에서 다음 토큰뿐 아니라 **그다음 토큰(들)**도 예측하게 학습하는 것이다. DeepSeek-V3 논문(§2.2)은 두 가지 이유를 든다. 학습 신호가 촘촘해져 데이터 효율이 오를 수 있고, 모델이 미래 토큰을 위해 표현을 **미리 계획**하게 될 수 있다는 것이다.
+
+구조는 이렇다.
+
+- k번째 MTP 모듈은 **공유 embedding, 공유 output head, Transformer block 1개, projection 행렬**로 이뤄진다. embedding과 head는 메인 모델과 공유한다.
+- 입력은 이전 깊이의 hidden state와 해당 위치 **토큰의 embedding을 이어 붙여** projection한 것이다. 그래서 예측은 병렬 head가 아니라 **인과 사슬을 유지하는 순차 모듈**이다. 병렬 독립 head를 쓴 Gloeckle et al.(2024)과 다르다.
+- 손실은 깊이별 cross-entropy의 평균에 계수 λ를 곱한 값이다. V3는 **깊이 1**, λ는 처음 10T 토큰에서 0.3, 나머지 4.8T 토큰에서 0.1이다.
+- 추론에서는 MTP 모듈을 **버려도** 메인 모델이 그대로 동작한다. 논문은 이 경우 추론 비용이 같다고 쓴다. 대신 speculative decoding에 재활용할 수도 있다. 두 번째 토큰의 **수락률은 85–90%**, 이 덕분에 디코딩 속도 **1.8배 TPS**를 보고한다.
+- 논문 §4.5.1은 15.7B(1.33T 토큰)와 228.7B(540B 토큰) MoE 베이스라인에 1-depth MTP를 붙여 비교했고, 저자들은 "대부분의 벤치마크에서 일관되게 향상됐다"고 쓴다(표의 숫자는 옮기지 않았다).
+
+### 6.2 2026년 카드에서는 어떻게 생겼나
+
+갤러리의 `MTP` 태그는 104개 카드 중 35개다. 그런데 "MTP"라는 이름 아래 구현이 꽤 다르다.
+
+| 모델 | MTP 관련 구성 (갤러리) |
+|---|---|
+| Qwen4 | MTP 1층, 약 2B (config의 `mtp_num_hidden_layers: 1`) |
+| Xiaomi MiMo-V2.6 | 네이티브 MTP 3층 + 별도의 5층 DFlash drafter |
+| Step-5 Preview | MTP-3 (MTP 층 3개) |
+| Nemotron 3.5 Super VL | 가중치를 공유하는 MTP (GQA + MoE predictor) |
+| ERNIE 5.5 Flash Base | ECHO: 마지막 backbone 층을 MTP에 재사용 |
+| Tencent Hy4 770B-A49B | MTP 층이 아니라 3.3B짜리 별도 drafter(DFly2)가 backbone의 KV cache를 재사용한다. 같은 계열의 8월 Hy4-preview 카드는 MTP 1층(10B)이었다. Hy4-flash의 config는 `num_nextn_predict_layers: 0` |
+| Thinking Machines Inkling | MTP 층 8개를 함께 공개 |
+
+체크포인트와 config가 어긋나는 경우도 있다. Ai2 DR-Tulu2는 config에 MTP head가 있지만 체크포인트에는 빠져 있고, Nous Arete는 released 체크포인트에 MTP head가 없으며, MiniMax M3.1-Flash는 config에 MTP 모듈 7개가 적혀 있지만 이번 릴리스에서 가중치를 뺐다. 그러니 **config에 필드가 있다고 해서 weight까지 있는 건 아니다.**
+
+### 직접 계산해 보기 수락률로 계산하는 speculative decoding 이득
+
+초안 토큰 k개를 한 번에 제안하고, 각 위치를 독립적으로 확률 p에 수락한다고 단순하게 가정하면 한 스텝에 나오는 평균 토큰 수는 `1 + p + p² + ... + p^k`다. 이 가정은 **토이 모델**이다. 실제 수락률은 깊이가 깊어질수록 떨어지고 위치별로 독립도 아니다.
+
+```python title="mtp.py"
+# --- B. MTP + speculative decoding: 토큰이 평균 몇 개 나오나 (독립 수락 가정 토이 모델) ---
+def expected_tokens(p, k):                   # k개 초안 토큰, 각 위치 수락 확률 p
+    return sum(p**i for i in range(k + 1))
+for p in (0.85, 0.90):
+    print(f"수락률 {p:.2f}: 초안 1개 -> {expected_tokens(p,1):.2f}토큰/스텝, 2개 -> {expected_tokens(p,2):.2f}, 3개 -> {expected_tokens(p,3):.2f}")
+print(f"V3 보고 1.8배 TPS 대비 이론 1.85~1.90 -> 추가 비용 약 {(1.85/1.8-1)*100:.0f}~{(1.90/1.8-1)*100:.0f}%")
+```
+
+```text title="실행 결과"
+수락률 0.85: 초안 1개 -> 1.85토큰/스텝, 2개 -> 2.57, 3개 -> 3.19
+수락률 0.90: 초안 1개 -> 1.90토큰/스텝, 2개 -> 2.71, 3개 -> 3.44
+V3 보고 1.8배 TPS 대비 이론 1.85~1.90 -> 추가 비용 약 3~6%
+```
+
+V3의 보고값 1.8배는 토이 모델의 이론값 1.85–1.90배에서 약 3–6% 모자란다. 초안을 만들고 검증하는 추가 비용을 생각하면 그럴듯한 차이지만, 이 차이의 원인이 정말 그것인지는 확인하지 못했다. 이 간극을 설명하려는 "내 해석"일 뿐이다.
+
+## 7. 한 장 요약
+
+| 부품 | 어디를 바꾸나 | 대표 모델 (갤러리) | 숫자로 본 효과 | 대가와 주의 |
+|---|---|---|---|---|
+| RMSNorm | norm 식 | 2026년 카드 104개 중 103개 | OLMo 2 ablation에서 non-parametric LayerNorm과 품질 차이 없음 | 평균을 빼지 않는다 |
+| QK-Norm | q, k 크기 | 카드 44개 (Prelude, OLMo 2, Ergo 등) | 로짓 크기를 입력 크기와 무관하게 묶음 (직접 계산) | scale 파라미터에 따라 상한이 달라짐 |
+| 출력 정규화 (OLMo 2) | 정규화 위치 | OLMo 2, OLMo 3 | spike score 0.108에서 0.069 (QK-Norm과 함께, 논문 보고값) | 위치 변경의 단독 효과는 분리되지 않음 |
+| KV 공유 | 층별 K/V 생성 | Gemma 4 E2B/E4B, Mistral Large 4 | 층 36개 중 18개만 만들면 KV cache 절반 (직접 계산) | 용량 감소, 검증은 작은 모델 |
+| 레이어 반복 | 같은 층 재실행 | GLM-5.4, Inkling 2 Mini, Dory1.0, Nanbeige 4.2 | GLM-5.4는 78개 층으로 106번 적용 (1.36배) | 지연시간 비례 증가, KV cache는 안 줄어듦 |
+| n-gram / Engram | 연산 없는 저장 용량 | Qwen4, Hy4-flash, DeepSeek-V4.1-Flash, LongCat | 토큰당 읽는 건 12 KiB, 테이블은 118 GiB (직접 계산) | 메모리 점유, 해시 충돌 |
+| Hyper-Connections | residual 폭 | DeepSeek V4, ERNIE 5.5, GLM-5.3-Flash, Hy4 | FLOPs +0.15–0.21%, 수렴 1.8배 (논문 보고값) | 활성 메모리 +26.1%, n=1은 오히려 나쁨 |
+| MTP | 학습 목표, 디코딩 | 35개 카드 | 수락률 85–90%에서 1.8배 TPS (V3 보고값) | 추가 모듈, config와 체크포인트의 불일치 |
+
+이 부품들은 앞 주차와도 **조합된다.** Hy4-flash는 MLA + sliding window + sparse attention(2주차) 위에 Engram, iHC, sandwich norm을 얹었다. 새 카드의 "이상한 부품" 줄을 읽을 때는 어느 병목(KV cache, 메모리 용량, 학습 안정성, 디코딩 속도)을 겨냥하는지부터 물으면 된다.
+
+## 8. 다음 단계에 대한 예고
+
+다음 [7주차](/blog/2026-12-15-llm-architecture-anatomy-7-implementation/)는 이론을 코드로 내려놓는 주다. 작은 모델 하나를 GPT-2 스타일에서 출발해 Llama, Qwen3 스타일로 부품을 하나씩 갈아 끼우면서, 위의 부품 중 일부가 코드에서 어떻게 보이는지 확인한다. LayerNorm에서 RMSNorm으로의 교체와 QK-Norm 추가가 바로 그 변환의 한가운데에 있다. 8주차에서는 KV cache 크기와 속도를 실측으로 이어 간다.
+
+## 6주차 과제
+
+- [ ] 관심 모델 3개의 `config.json`에서 `rms_norm_eps`, `qk_norm`, `sandwich_norm` 같은 필드를 찾아 정규화 배치 표(Pre / Post / Sandwich, QK-Norm 유무)를 만든다.
+- [ ] Hy4-flash처럼 `config.json`의 n-gram 관련 필드로 테이블 크기를 환산해, 갤러리 카드의 수치와 몇 % 차이가 나는지 확인한다(Qwen4 config로도 시도해 보고, 맞지 않으면 무엇이 빠졌는지 적어 본다).
+- [ ] Gemma 4 E2B 카드의 KV cache 18 KiB가 35층, 공유 20층, sliding window 구성에서 어떻게 나오는지 분해해 본다. (이번 글에서는 분해하지 못했다.)
+- [ ] Hyper-Connections 논문 Appendix J의 PyTorch 구현을 읽고, 이 글의 `hc_layer`를 n=4, 층 2개로 확장해 forward가 도는지 확인한다.
+- [ ] DeepSeek-V3 §2.2의 MTP 식 (21)부터 (25)까지를 읽고, 깊이 1 모듈의 입력과 출력 shape를 직접 그려 본다.
+
+## 참고
+
+- Sebastian Raschka, [The Big LLM Architecture Comparison](https://magazine.sebastianraschka.com/p/the-big-llm-architecture-comparison) (OLMo 2, Gemma 3, Trinity Large, MiniMax-M2 섹션)
+- Sebastian Raschka, [Recent Developments in LLM Architectures: KV Sharing, mHC, and Compressed Attention](https://magazine.sebastianraschka.com/p/recent-developments-in-llm-architectures)
+- Sebastian Raschka, [LLM Architecture Gallery](https://sebastianraschka.com/llm-architecture-gallery/) (12월 14일 갱신판)
+- Sebastian Raschka, [Good morning, Qwen4! What a week!](https://sebastianraschka.com/blog/2026/good-morning-qwen4.html) · [Inkling 2 Mini Base, a Looped Transformer](https://sebastianraschka.com/blog/2026/inkling-2-mini-base-looped-transformer.html)
+- Team OLMo et al., [2 OLMo 2 Furious](https://arxiv.org/abs/2501.00656) (2024), 정규화 변경은 §2.1, §3.3
+- Zhu et al., [Hyper-Connections](https://arxiv.org/abs/2409.19606) (ByteDance Seed, 2024)
+- DeepSeek-AI, [mHC: Manifold-Constrained Hyper-Connections](https://arxiv.org/abs/2512.24880) (2025)
+- DeepSeek-AI, [DeepSeek-V3 Technical Report](https://arxiv.org/abs/2412.19437) (§2.2 MTP, §4.5.1)
+- Brandon et al., [Reducing Transformer Key-Value Cache Size with Cross-Layer Attention](https://arxiv.org/abs/2405.12981) (NeurIPS 2024)
+- Cheng et al., [Conditional Memory via Scalable Lookup: A New Axis of Sparsity for Large Language Models](https://arxiv.org/abs/2601.07372) (Engram, 2026)
+- Meituan LongCat, [Scaling Embeddings Outperforms Scaling Experts in Language Models](https://arxiv.org/abs/2601.21204) (2026)
+- [Let the Gate Decide: Per-Lookup Precision for Quantized Conditional Memory in LLMs](https://arxiv.org/abs/2610.35985) (2026, 제3자 보고값 인용)
+- config 원본: [Tencent Hy4-flash](https://huggingface.co/tencent/Hy4-flash/blob/main/config.json) · [Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B/blob/main/config.json) · [Nanbeige 4.2 3B](https://huggingface.co/Nanbeige/Nanbeige4.2-3B/blob/main/config.json)
+- 이전 글: [1주차 전체 지도](/blog/2026-12-10-llm-architecture-anatomy-1-map/) · [2주차 어텐션 변형](/blog/2026-12-10-llm-architecture-anatomy-2-attention-variants/) · [3주차 위치 정보](/blog/2026-12-15-llm-architecture-anatomy-3-positional-encoding/) · [4주차 MoE](/blog/2026-12-15-llm-architecture-anatomy-4-moe/) · [5주차 하이브리드](/blog/2026-12-15-llm-architecture-anatomy-5-hybrid/) · [Looped Transformer 읽기](/blog/2026-12-15-looped-transformers-model7-astra-inkling/) · [Qwen4-35B-A3B 읽기](/blog/2026-12-05-qwen4-gated-deltanet-sparse-attention-ngram/)

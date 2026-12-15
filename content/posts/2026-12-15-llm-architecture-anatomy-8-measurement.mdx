@@ -1,0 +1,635 @@
+---
+title: "LLM 아키텍처 해부 8주차 — 실측: 속도·메모리·KV cache를 내 맥북에서 직접 재 보기"
+date: "2026-12-15T10:20:00+09:00"
+category: "concept"
+tags: ["inference", "transformer", "long-context", "python"]
+summary: "MHA, GQA, MQA, Sliding Window, 선형 어텐션 재귀를 같은 8층 모델에 넣고 Apple M4 CPU에서 실제로 쟀다. KV cache 바이트는 2주차 공식과 한 바이트도 틀리지 않았지만, 지연 시간은 바이트 비율을 그대로 따라가지 않았다. 측정 코드 전체와 이 숫자가 보여 주지 않는 것까지 정리한다."
+series: "LLM 아키텍처 해부"
+seriesOrder: 8
+---
+
+[1주차](/blog/2026-12-10-llm-architecture-anatomy-1-map/)에서 지도를 그리고, [2주차](/blog/2026-12-10-llm-architecture-anatomy-2-attention-variants/)에서 KV cache를 식 하나로 정리했다. 그 뒤로는 계산과 보고서를 읽었다. 마지막 8주차는 **직접 재 보는 주**다. 식이 맞는지, 줄어든 바이트가 정말 속도로 이어지는지 이 맥북에서 확인한다.
+
+이 글의 숫자는 세 종류로 나눠 표시한다.
+
+| 표시 | 뜻 |
+|---|---|
+| **측정값** | 이 글의 스크립트를 이 기계에서 실제로 돌려 얻은 값 |
+| **공식 계산값** | 식으로 계산한 값 (2주차 공식과 그 확장) |
+| **갤러리·논문 보고값** | 남이 보고한 값. 이 글에서는 2주차 Prelude 9B의 144 KiB 하나만 다시 인용한다 |
+
+측정값이 아닌 것을 측정값처럼 쓰지 않는다. GPU나 2026년 실제 모델로의 추론은 따로 **추정**이라고 적는다.
+
+## 0. 어디서 쟀나
+
+| 항목 | 값 |
+|---|---|
+| 기계 | Apple M4, 10코어 (`hw.ncpu` 10), 메모리 16 GiB (`hw.memsize`) |
+| OS | macOS 26.2 (Darwin 25.2.0), arm64 |
+| Python / torch / numpy | 3.14.5 / 2.15.0 / 2.5.5 (새 venv에 `pip install torch numpy`) |
+| 장치 | **CPU만 사용.** torch 스레드 4개 (기본값) |
+| dtype | float32 (캐시 원소당 4바이트) |
+| MPS | `torch.backends.mps.is_available()`는 True였지만 쓰지 않았다 |
+
+MPS는 시도하지 않았다. 이 글의 목적은 바이트와 지연의 관계를 읽는 것이고, 맥북이 다른 작업과 자원을 나눠 쓰는 상황이라 변수를 줄이려 CPU 하나로 범위를 좁혔다. 그 대신 **GPU 결과가 아니라는 점**을 결론까지 계속 기억해야 한다. 또 이 모델의 MPS 성능이 어떤지는 이 글이 아무것도 말해 주지 않는다.
+
+<Callout type="warning">
+측정 중 이 맥북에는 다른 프로세스도 돌고 있었다. 측정 시작 시점의 1분 load average는 약 3.1–4.7이었다. 그래서 스크립트 전체를 **세 번 독립적으로** 돌려 실행 간 편차까지 같이 적는다.
+</Callout>
+
+## 1. 실험 설계
+
+### 모델
+
+학습은 하지 않는다. 가중치는 정규분포 난수(표준편차 0.02)이고, 우리가 보는 것은 **품질이 아니라 시스템 비용**이다. 블록 구성은 요즘 표준형을 줄여 놓은 것이다. RMSNorm, 어텐션, SwiGLU FFN, 그리고 어휘 32,000짜리 출력 헤드다.
+
+| 항목 | 값 |
+|---|---|
+| 레이어 수 L | 8 |
+| hidden D | 512 |
+| query head 수 H / head 차원 | 8 / 64 |
+| FFN 차원 | 1,536 (SwiGLU) |
+| 어휘 | 32,000 |
+| 파라미터 수 | 약 56–60 M (변형마다 K/V projection 크기만 다름) |
+| 위치 정보 | **없음** (RoPE 미구현, 3주차 내용은 이번에 재지 않는다) |
+| FFN | dense (MoE 아님) |
+
+### 다섯 가지 어텐션 변형
+
+| 이름 | KV head 수 | 저장하는 것 | 파라미터 |
+|---|---|---|---|
+| MHA | 8 | 모든 토큰의 K, V | 60.0 M |
+| GQA-4 | 2 (query 4개가 KV 1벌 공유) | 모든 토큰의 K, V | 56.9 M |
+| MQA | 1 | 모든 토큰의 K, V | 56.4 M |
+| SWA-256 | 8 | 최근 256 토큰만 (모든 레이어가 local) | 60.0 M |
+| Linear | 8 | 토큰 수와 무관한 고정 상태 (head마다 d x d 행렬과 d 벡터) | 60.0 M |
+
+Linear는 가장 단순한 선형 어텐션 재귀다. 특징 함수 elu(x)+1을 쓰고, 상태 S에 K^T V를 누적하며, 정규화 항 z도 누적한다. 5주차에서 본 Gated DeltaNet이 **아니다.** 게이트도 delta rule도 없다. "KV cache 대신 고정 크기 상태를 쓰면 비용 구조가 어떻게 바뀌는가"만 보려는 용도다.
+
+### 재는 것 세 가지
+
+1. **KV cache 바이트**: 실제로 할당한 텐서의 `numel × element_size`를 합산하고, 2주차 공식과 `assert`로 비교한다. 컨텍스트 2K–128K에서 프로세스 최대 상주 메모리(ru_maxrss)도 같이 본다.
+2. **캐시를 쓴 디코딩 지연**: 컨텍스트 길이 T를 512, 2,048, 8,192, 32,768로 고정하고 토큰 1개 생성 시간을 잰다. 캐시는 난수로 채우고 정확히 T개 원소 분량만 할당한다. 이후 스텝에서는 가장 오래된 칸부터 덮어쓰는 ring buffer로 쓴다.
+3. **캐시 없는 디코딩 지연**: 같은 모델이 캐시 없이 길이 T 접두사 전체를 매번 다시 계산할 때 토큰 1개의 비용. T는 128–2,048이다.
+
+### 측정 규칙
+
+- 지연: `time.perf_counter_ns()`로 단일 호출을 직접 잰다.
+- 캐시 디코딩: **워밍업 8스텝, 측정 48스텝**, 한 칸마다 중앙값·사분위·최솟값·최댓값을 JSON에 저장한다.
+- 캐시 없음: **워밍업 2회, 측정 9회.**
+- 위 전체를 **독립된 프로세스로 3회** 실행했다. 표의 값은 "3회 실행 각각의 중앙값 중 중앙값"이고, 괄호는 3회 실행의 중앙값 최솟값–최댓값이다.
+- 실행당 소요 시간은 약 70초였다.
+- 원본은 `results.json`에 있다. 세 실행의 raw 결과와 집계가 모두 들어 있다.
+
+## 2. 먼저 정확성부터 확인했다
+
+숫자를 재기 전에 구현이 맞는지부터 확인했다. 길이 200 시퀀스를 **한 토큰씩 캐시로 디코딩**한 마지막 로짓과, **캐시 없이 한 번에 계산**한 마지막 로짓을 비교했다. ring buffer와 재귀 상태도 같은 방식으로 확인했다. 창 크기 256은 길이 200에서 효과가 없으니, 창 64짜리 모델을 따로 만들어 창이 실제로 작동하는 경우도 검사했다.
+
+| 변형 | 최대 상대 오차 (측정값) |
+|---|---|
+| MHA | 9.5e-07 |
+| GQA-4 | 1.2e-06 |
+| MQA | 9.3e-07 |
+| SWA-256 | 1.1e-06 |
+| Linear | 9.3e-07 |
+| SWA 창 64 (T=200) | 1.2e-06 |
+
+전부 float32 반올림 수준이다. 스크립트에는 `assert err < 1e-4`가 들어 있고, 통과해야 다음 단계로 간다.
+
+## 3. KV cache 바이트는 공식과 정확히 일치했다
+
+2주차 식은 이랬다.
+
+```
+KV cache / 토큰 = 레이어 수 × KV head 수 × head 차원 × 2 (K와 V) × 바이트 수
+```
+
+우리 모델에서는 MHA 기준 8 × 8 × 64 × 2 × 4 B = **32,768 B = 32 KiB / 토큰**이다. 같은 식에 두 가지를 확장했다.
+
+- Sliding Window: 토큰 수 자리에 min(T, 창 크기)를 넣는다.
+- 재귀 상태: 8 × 8 × (64 × 64 + 64) × 4 B = 1,064,960 B, T와 무관하다.
+
+스크립트는 캐시를 할당할 때마다 `nbytes == formula`를 `assert`한다. 모든 측정 지점에서 통과했다. 아래 표의 "측정 캐시" 값이 곧 공식 계산값과 같다.
+
+| 변형 | / 토큰 (공식) | T=2,048 | T=8,192 | T=32,768 | T=131,072 |
+|---|---|---|---|---|---|
+| MHA | 32 KiB | 64 MiB | 256 MiB | 1,024 MiB | 4,096 MiB |
+| GQA-4 | 8 KiB | 16 MiB | 64 MiB | 256 MiB | 1,024 MiB |
+| MQA | 4 KiB | 8 MiB | 32 MiB | 128 MiB | 512 MiB |
+| SWA-256 | 고정 | 8 MiB | 8 MiB | 8 MiB | 8 MiB |
+| Linear | 고정 | 1.02 MiB | 1.02 MiB | 1.02 MiB | 1.02 MiB |
+
+모든 칸이 **측정 캐시 바이트 = 공식 계산값**이다. KV head를 8개에서 2개, 1개로 줄이면 정확히 4분의 1, 8분의 1이 된다. 128K 토큰에서 MHA는 4 GiB이고 모델 가중치(약 229 MiB)의 18배다. 2주차에서 말한 "가중치보다 KV cache가 더 크다"가 이 작은 모델에서도 재현된다.
+
+### 프로세스 메모리로도 봤다
+
+캐시를 `torch.empty`로 잡고 난수로 채운 직후의 **최대 상주 메모리 증가량**(ru_maxrss의 증가분)을 지점마다 새 프로세스에서 쟀다.
+
+| 변형 | 캐시 바이트 | 최대 RSS 증가 (측정값) |
+|---|---|---|
+| MHA, T=32,768 | 1,024 MiB | 1,024.25 MiB |
+| MHA, T=131,072 | 4,096 MiB | 4,096.25 MiB (3회 중 2회), 3,717 MiB (1회) |
+| GQA-4, T=131,072 | 1,024 MiB | 1,024.25 MiB |
+| MQA, T=131,072 | 512 MiB | 512.25 MiB |
+| SWA-256, 모든 T | 8 MiB | 8.03 MiB |
+| Linear, 모든 T | 1.02 MiB | 0.00 MiB |
+
+대부분은 캐시 바이트와 0.3 MiB 이내로 맞는다. 예외가 둘 있다. MHA 128K는 3회 중 1회가 3,717 MiB였는데, macOS가 메모리를 압축하기 때문으로 **추정**한다(확인하지 않았다). Linear의 0.00 MiB는 "메모리를 안 쓴다"가 아니라 1 MiB가 이 측정 방법의 해상도(그 전에 이미 찍힌 최대치) 아래라는 뜻이다. 정확한 바이트는 위의 `nbytes` 쪽이 맞다.
+
+## 4. 캐시를 쓴 디코딩 지연
+
+컨텍스트 길이를 고정하고 토큰 1개를 만드는 데 걸리는 시간이다. 단위는 ms이고 **측정값**이다. 괄호는 3회 실행의 중앙값 범위다.
+
+| 변형 | T=512 | T=2,048 | T=8,192 | T=32,768 |
+|---|---|---|---|---|
+| MHA | 3.28 (3.27–3.90) | 4.04 (4.04–4.65) | 7.01 (6.99–7.38) | **19.05** (18.74–19.10) |
+| GQA-4 | 2.96 (2.96–3.57) | 3.28 (3.27–3.97) | 4.51 (4.49–5.46) | **9.47** (9.35–11.03) |
+| MQA | 2.80 (2.80–3.29) | 3.07 (3.07–3.57) | 4.16 (4.14–4.75) | **8.56** (8.46–9.31) |
+| SWA-256 | 3.17 (3.16–3.84) | 3.17 (3.15–3.80) | 3.17 (3.16–3.85) | **3.16** (3.15–3.80) |
+| Linear | 3.04 (3.04–3.61) | 3.04 (3.03–3.62) | 3.04 (3.04–3.62) | **3.05** (3.04–3.72) |
+
+한 번의 실행 안에서 48스텝의 사분위 범위(IQR)는 평균 0.05–0.23 ms였다. 즉 같은 실행 안의 흩어짐은 작다. 1번째와 3번째 실행은 서로 거의 같았다(캐시 디코딩은 칸마다 1% 이내, 최대 약 0.12 ms 차이). 그런데 **2번째 실행은 전체가 한꺼번에 느렸다.** 캐시 디코딩 20칸 중 MHA T=32,768 한 칸을 뺀 대부분이 6–22% 느렸고(MHA T=8,192는 6%, GQA-4 T=32,768은 18%), 캐시 없음 칸은 최대 약 41% 느렸다. 다른 프로세스나 시스템 상태 때문으로 보이지만 원인은 확인하지 못했다. 위 표의 괄호가 넓은 칸은 대부분 이 2번째 실행 때문이다. 그래서 이 글에서는 **약 20% 이내의 차이는 의미를 부여하지 않는다.**
+
+이 표에서 읽을 수 있는 것은 다음과 같다.
+
+1. **T=512에서는 변형 간 차이가 거의 없다.** 모두 약 3 ms다. 이 구간의 비용은 가중치를 읽는 쪽이다. 가중치가 약 229 MiB(float32)이므로, 토큰 하나당 약 3 ms면 약 80 GB/s의 속도로 읽는 셈이다(공식 계산값에서 나온 환산이고 대역폭을 직접 잰 값은 아니다).
+2. **MHA의 지연은 T에 따라 늘어난다.** 512에서 32,768로 가면 3.28에서 19.05 ms로 약 5.8배다.
+3. **SWA와 Linear는 T 32,768까지 평평하다.** 3.04–3.17 ms에서 움직이지 않는다. 캐시 크기가 T와 무관하니 당연한 결과지만, 직접 확인하니 선이 정말 수평이다.
+4. T=32,768에서 MHA 대비 GQA는 약 0.50배, MQA는 약 0.45배, SWA는 약 0.17배, Linear는 약 0.16배다.
+
+## 5. 캐시 없이 매번 다시 계산하면
+
+캐시가 없으면 새 토큰 하나를 위해 길이 T 접두사 전체를 다시 계산한다. 아래는 그 비용(측정값, ms, 괄호는 3회 실행 중앙값 범위)이다.
+
+| 변형 | T=128 | T=512 | T=1,024 | T=2,048 |
+|---|---|---|---|---|
+| MHA | 10.71 (10.48–14.39) | 32.39 (32.06–40.47) | 66.65 (66.20–78.30) | 145.15 (144.94–164.82) |
+| GQA-4 | 9.69 (9.59–13.51) | 30.07 (29.65–38.15) | 62.02 (61.57–70.19) | 136.45 (136.13–149.69) |
+| MQA | 9.54 (9.53–12.54) | 29.56 (29.10–35.61) | 61.37 (60.97–69.76) | 134.99 (134.68–148.52) |
+| SWA-256 | 10.63 (10.51–14.10) | 33.41 (33.35–41.99) | 75.60 (75.24–86.66) | 203.50 (203.39–222.48) |
+| Linear | 11.90 (11.83–13.07) | 36.29 (36.21–36.30) | 88.36 (87.95–88.52) | 234.07 (233.64–234.57) |
+
+같은 T에서 캐시 있음 대비 캐시 없음의 비율(위 두 표의 중앙값끼리 나눈 값, 소수점 첫째 자리까지)은 다음과 같다.
+
+| 변형 | T=512 | T=2,048 |
+|---|---|---|
+| MHA | 약 9.9배 | 약 35.9배 |
+| GQA-4 | 약 10.2배 | 약 41.6배 |
+| MQA | 약 10.6배 | 약 44.0배 |
+| SWA-256 | 약 10.5배 | 약 64.2배 |
+| Linear | 약 11.9배 | 약 77.0배 |
+
+MHA 기준 캐시 없는 비용은 T에 거의 비례한다(T=128에서 2,048로 16배 늘리면 지연은 약 13.6배). 이 크기의 모델에서는 FFN과 projection 행렬곱이 지배적이어서 어텐션의 제곱 항이 아직 두드러지지 않는다. 반면 캐시 있는 쪽은 거의 일정하니 **비율이 T에 따라 커진다.** 이게 KV cache의 존재 이유다.
+
+<Callout type="warning">
+SWA와 Linear의 "캐시 없음" 행은 **알고리즘의 성질이 아니라 이 구현의 성질**이다. SWA는 창 마스크를 T x T 불리언 행렬로 만들어 dense 어텐션에 넣었고, Linear는 병렬 형태(T x T 점수 행렬에 tril)로 계산했다. 둘 다 창이나 재귀를 활용하도록 최적화하지 않았으므로 MHA보다 느리게 나왔다. 이 두 칸의 64배, 77배를 "SWA나 선형 어텐션은 캐시가 없으면 더 나쁘다"로 읽으면 안 된다.
+</Callout>
+
+## 6. 바이트 비율이 지연 비율이 되지 않았다
+
+3절의 바이트와 4절의 지연을 T=32,768에서 같이 놓아 보자.
+
+| 변형 | 캐시 (공식=측정) | 캐시 비율 (MHA=1) | 지연 (측정) | 지연 비율 |
+|---|---|---|---|---|
+| MHA | 1,024 MiB | 1 | 19.05 ms | 1 |
+| GQA-4 | 256 MiB | 1/4 | 9.47 ms | 0.50 |
+| MQA | 128 MiB | 1/8 | 8.56 ms | 0.45 |
+| SWA-256 | 8 MiB | 1/128 | 3.16 ms | 0.17 |
+| Linear | 1.02 MiB | 약 1/1,000 | 3.05 ms | 0.16 |
+
+가중치 읽기에 해당하는 약 3 ms(바닥값)를 빼고 보면 더 극적이다. MHA가 약 16 ms, GQA가 약 6.5 ms, MQA가 약 5.6 ms다. 캐시는 4배, 8배 작은데 지연은 약 2.5배, 약 2.9배 줄었다.
+
+더 직접적인 비교가 있다. **MHA T=8,192와 GQA-4 T=32,768은 캐시 크기가 같다**(둘 다 256 MiB). 그런데 지연은 7.01 ms와 9.47 ms로 다르다. 바이트만으로는 설명이 안 된다는 뜻이다.
+
+원인은 측정으로 확인하지 못했다. 가능한 설명은 다음과 같다. (**추정**)
+
+- GQA와 MQA는 K/V를 읽는 **바이트**를 줄이지만 Q·K^T와 가중합의 **곱셈 횟수**는 그대로다. query head 8개가 T개의 키를 모두 훑는 계산은 같기 때문이다. CPU에서는 이 계산량도 비용이다.
+- 이 구현은 PyTorch의 범용 `scaled_dot_product_attention` 호출 하나로 모든 변형을 돌렸다. 변형별로 커널이 최적화됐다는 보장이 없다.
+- 이 3 ms 바닥값 위에 파이썬과 연산자 호출 오버헤드가 일정하게 깔려 있다.
+
+즉 **메모리가 병목인 장치에서는 바이트 비율이 속도 비율에 가까워질 것이라는 가설**은 이 CPU 실험으로는 확인되지 않았다. GPU에서 어떻게 나올지는 이 실험이 말해 주지 않는다. (추정: 디코딩이 메모리 대역폭에 더 가까운 환경에서는 바이트 비율이 지연에 더 잘 반영되겠지만, 이것도 측정한 것이 아니다.)
+
+### 그래도 맞았던 단순 계산
+
+KV cache 바이트가 가중치 바이트와 같아지는 지점은 **공식 계산값**으로 구할 수 있다. 가중치 229 MiB를 토큰당 캐시로 나누면 MHA는 약 7,300 토큰, GQA-4는 약 28,000 토큰, MQA는 약 55,000 토큰이다. 측정에서 MHA는 T=8,192에서 바닥값(약 3.3 ms)의 약 2.1배였고, 이 근처에서 "캐시 읽기가 가중치 읽기만큼 커진다"는 계산과 같은 방향이다. 다만 GQA-4가 T=32,768(캐시 256 MiB)에서 바닥값의 약 3.2배였던 것은 이 단순 모델로는 설명되지 않는다.
+
+## 7. 시리즈로 되돌려 읽기
+
+| 주차 | 이번 측정에서 확인된 것 | 확인하지 못한 것 |
+|---|---|---|
+| 1주차 지도 | 체크리스트의 "토큰당 KV cache는?"은 실제로 서빙 비용을 가르는 숫자였다 | 나머지 5개 질문(MoE, 위치 정보 등)은 재지 않았다 |
+| 2주차 변형 | 공식이 바이트 단위로 정확하다. KV head 수와 창 크기, 저장 토큰 수가 캐시를 결정한다 | MLA는 구현하지 않았다. 품질(MHA 대비 성능)은 재지 않았다 |
+| 3주차 RoPE | 해당 없음 (이 모델에는 위치 정보를 넣지 않았다) | RoPE가 속도나 메모리에 주는 영향 |
+| 4주차 MoE | 해당 없음 (dense FFN) | 라우팅 비용, 전문가 로딩 |
+| 5주차 하이브리드 | 고정 크기 재귀 상태는 지연과 메모리를 T와 무관하게 만든다 | Gated DeltaNet 자체. 이번 Linear는 게이트 없는 가장 단순한 형태다 |
+| 6–7주차 | 해당 없음 | 정규화, KV 공유, 레이어 반복 등 |
+
+### 어느 축이 가장 크게 작동했나
+
+- **"몇 개의 토큰을 저장하는가"가 가장 컸다.** T=32,768에서 SWA와 Linear는 지연이 3.2 ms 안팎에서 움직이지 않았고, 캐시도 8 MiB와 1 MiB에서 고정이었다. 어텐션 변형 중 컨텍스트 길이에 대한 의존성 자체를 없앤 것은 이 둘뿐이다.
+- **"KV head를 몇 개 두는가"는 바이트에서는 정확히 비례하고 지연에서는 부분적으로만 전달됐다.** 8배 작은 캐시가 2.2배 정도의 지연 감소(MQA 대 MHA, T=32,768)로 이어졌다.
+- **"캐시를 쓰는가"는 모든 변형 차이를 압도했다.** T=2,048에서 캐시 없음은 있음의 약 36–77배였다. 어텐션 변형을 고르기 전에 캐시 자체가 먼저다.
+
+## 8. 이 숫자가 보여 주지 않는 것
+
+<Callout type="warning">
+아래 한계 때문에 이 숫자는 "2026년 실제 모델이 이렇다"의 근거가 아니다. **이 8층 60M 모델이 이 맥북 CPU에서 이렇게 움직였다**는 기록이다.
+</Callout>
+
+- **GPU가 아니다.** CPU 4스레드(float32)였다. 프로덕션 서빙 환경의 병목 구조(HBM 대역폭, 커널 융합, 배치 처리)는 여기에 없다. GPU로 일반화한 주장은 전부 **추정**이다.
+- **모델이 아주 작다.** 8층, hidden 512, 가중치 229 MiB다. 실제 모델은 이보다 수십–수천 배 크므로 "가중치 읽기 바닥값 대 캐시 읽기" 비율이 전혀 다르다. 이번 교차점(MHA 약 7,300 토큰)을 실제 모델에 그대로 적용하면 안 된다.
+- **배치 1이다.** 서빙은 동시 사용자 수만큼 캐시가 곱해진다. 배치 크기에 따른 변화는 재지 않았다.
+- **품질을 재지 않았다.** SWA와 Linear는 지연과 메모리가 평평하지만, 그 대가인 먼 정보의 손실은 가중치가 난수인 이 실험에서 볼 수 없다. 이들이 "빠르다"는 말은 "싸다"는 뜻일 뿐 "좋다"가 아니다.
+- **prefill 시간을 재지 않았다.** 컨텍스트를 처음 채우는 시간은 빠져 있다. 캐시는 난수로 채웠다.
+- **구현이 범용이다.** 모든 변형을 같은 PyTorch SDPA 호출로 돌렸고, 특정 변형을 위한 커널 최적화를 하지 않았다. 5절의 SWA와 Linear 캐시 없음 행이 이 때문에 비정상적으로 느리다.
+- **재귀는 가장 단순한 형태다.** 게이트 없는 선형 어텐션이다.
+- **벽시계 잡음이 있다.** 다른 프로세스가 함께 돌았고, 3회 실행 중 1회는 대부분의 칸이 눈에 띄게 느렸다(캐시 디코딩 최대 약 22%, 캐시 없음 최대 약 41%). 표의 값은 중앙값이라 그 한 번의 영향이 줄어 있지만, 실험 조건이 완전히 통제된 것은 아니다.
+- **위치 정보와 MoE, MLA는 빠져 있다.** 1–6주차의 큰 축 중 이번에 측정한 것은 어텐션 변형과 캐시뿐이다.
+- 메모리는 RSS 증가량으로 간접 확인했고, 압축 메모리 때문에 한 번 어긋났다(3절).
+
+## 9. 전체 코드
+
+아래 두 파일이 **실행된 그대로**다. `bench.py`를 3번 돌려 `results_run1–3.json`을 얻고, `agg.py`로 합쳐 `results.json`을 만들었다. `rss_kib` 함수와 `Block.full`의 일부 주석은 초기 버전의 흔적이며 실행에는 쓰이지 않는다.
+
+```python title="bench.py"
+import gc, json, os, platform, subprocess, sys, time
+import numpy as np
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+torch.manual_seed(0)
+torch.set_grad_enabled(False)
+DEVICE = "cpu"
+DTYPE = torch.float32
+BYTES = 4  # float32
+
+# ---- tiny model config (random weights; we measure systems cost, not quality)
+L, D, H, HD, DFF, VOCAB = 8, 512, 8, 64, 1536, 32000
+WINDOW = 256
+
+VARIANTS = {
+    "MHA":    dict(kv=8, window=None, linear=False),
+    "GQA-4":  dict(kv=2, window=None, linear=False),   # 8 query heads share 2 KV heads
+    "MQA":    dict(kv=1, window=None, linear=False),
+    "SWA-256": dict(kv=8, window=WINDOW, linear=False),  # MHA + sliding window on every layer
+    "Linear": dict(kv=8, window=None, linear=True),    # recurrent state, no KV cache
+}
+
+# ---- benchmark protocol
+DECODE_CTX = [512, 2048, 8192, 32768]
+DECODE_WARMUP, DECODE_STEPS = 8, 48
+NOCACHE_CTX = [128, 256, 512, 1024, 2048]
+NOCACHE_WARMUP, NOCACHE_REPS = 2, 9
+MEM_CTX = [2048, 8192, 32768, 131072]
+
+
+def rms(x, w):
+    return x * torch.rsqrt(x.pow(2).mean(-1, keepdim=True) + 1e-6) * w
+
+
+class Block(nn.Module):
+    def __init__(self, kv, window, linear):
+        super().__init__()
+        self.kv, self.window, self.linear = kv, window, linear
+        self.g = H // kv
+        self.wq = nn.Linear(D, H * HD, bias=False)
+        self.wk = nn.Linear(D, kv * HD, bias=False)
+        self.wv = nn.Linear(D, kv * HD, bias=False)
+        self.wo = nn.Linear(H * HD, D, bias=False)
+        self.w1 = nn.Linear(D, DFF, bias=False)
+        self.w2 = nn.Linear(D, DFF, bias=False)
+        self.w3 = nn.Linear(DFF, D, bias=False)
+        self.n1 = nn.Parameter(torch.ones(D))
+        self.n2 = nn.Parameter(torch.ones(D))
+        for p in self.parameters():
+            if p.dim() == 2:
+                nn.init.normal_(p, std=0.02)
+
+    def ffn(self, x):
+        h = rms(x, self.n2)
+        return x + self.w3(F.silu(self.w1(h)) * self.w2(h))
+
+    # full (no cache) forward over T tokens; returns hidden and (k, v) if asked
+    def full(self, x):
+        B, T, _ = x.shape
+        h = rms(x, self.n1)
+        q = self.wq(h).view(B, T, H, HD).transpose(1, 2)
+        k = self.wk(h).view(B, T, self.kv, HD).transpose(1, 2)
+        v = self.wv(h).view(B, T, self.kv, HD).transpose(1, 2)
+        if self.linear:
+            fq, fk = F.elu(q) + 1, F.elu(k) + 1
+            s = (fq @ fk.transpose(-1, -2)).tril()
+            o = (s @ v) / (s.sum(-1, keepdim=True) + 1e-6)
+        else:
+            k = k.repeat_interleave(self.g, dim=1)
+            v = v.repeat_interleave(self.g, dim=1)
+            if self.window is None:
+                o = F.scaled_dot_product_attention(q, k, v, is_causal=True)
+            else:
+                i = torch.arange(T)[:, None]
+                j = torch.arange(T)[None, :]
+                mask = (j <= i) & (j > i - self.window)
+                o = F.scaled_dot_product_attention(q, k, v, attn_mask=mask)
+        x = x + self.wo(o.transpose(1, 2).reshape(B, T, H * HD))
+        return self.ffn(x)
+
+    # one decode step with cache; x: [B,1,D]
+    def step(self, x, cache, step_idx):
+        B = x.shape[0]
+        h = rms(x, self.n1)
+        q = self.wq(h).view(B, H, HD)
+        k = self.wk(h).view(B, self.kv, HD)
+        v = self.wv(h).view(B, self.kv, HD)
+        if self.linear:
+            S, z = cache
+            fq, fk = F.elu(q) + 1, F.elu(k) + 1
+            S += fk.unsqueeze(-1) * v.unsqueeze(-2)
+            z += fk
+            num = (fq.unsqueeze(-2) @ S).squeeze(-2)
+            den = (fq * z).sum(-1, keepdim=True) + 1e-6
+            o = num / den
+        else:
+            K, V = cache
+            cap = K.shape[2]
+            slot = step_idx % cap
+            K[:, :, slot] = k
+            V[:, :, slot] = v
+            n = min(step_idx + 1, cap)  # only already-written slots are valid (cache is a ring buffer)
+            K, V = K[:, :, :n], V[:, :, :n]
+            qg = q.view(B, self.kv, self.g, HD)  # query group = "query length" axis, so K/V are read once
+            o = F.scaled_dot_product_attention(qg, K, V).reshape(B, H, HD)
+        x = x + self.wo(o.reshape(B, 1, H * HD))
+        return self.ffn(x)
+
+
+class Model(nn.Module):
+    def __init__(self, kv, window, linear):
+        super().__init__()
+        self.cfg = (kv, window, linear)
+        self.emb = nn.Embedding(VOCAB, D)
+        self.blocks = nn.ModuleList(Block(kv, window, linear) for _ in range(L))
+        self.nf = nn.Parameter(torch.ones(D))
+        self.head = nn.Linear(D, VOCAB, bias=False)
+        nn.init.normal_(self.emb.weight, std=0.02)
+        nn.init.normal_(self.head.weight, std=0.02)
+
+    def forward_full(self, ids):  # cost of one token WITHOUT cache: recompute everything
+        x = self.emb(ids)
+        for b in self.blocks:
+            x = b.full(x)
+        return self.head(rms(x[:, -1:], self.nf))
+
+    def new_cache(self, T, B=1, fill=True):
+        kv, window, linear = self.cfg
+        cache = []
+        for _ in range(L):
+            if linear:
+                cache.append((torch.zeros(B, H, HD, HD), torch.zeros(B, H, HD)))
+            else:
+                cap = T if window is None else min(T, window)
+                K, V = torch.empty(B, kv, cap, HD), torch.empty(B, kv, cap, HD)
+                if fill:
+                    K.normal_(); V.normal_()
+                cache.append((K, V))
+        return cache
+
+    def step(self, ids, cache, step_idx):
+        x = self.emb(ids)
+        for b, c in zip(self.blocks, cache):
+            x = b.step(x, c, step_idx)
+        return self.head(rms(x, self.nf))
+
+
+def cache_nbytes(cache):
+    return sum(t.numel() * t.element_size() for pair in cache for t in pair)
+
+
+def kv_formula_bytes(name, T, B=1):
+    """Formula from week 2, extended with window and recurrent state."""
+    c = VARIANTS[name]
+    if c["linear"]:
+        return L * H * (HD * HD + HD) * BYTES * B
+    toks = T if c["window"] is None else min(T, c["window"])
+    return L * c["kv"] * HD * 2 * BYTES * toks * B
+
+
+def rss_kib():
+    return int(subprocess.check_output(["ps", "-o", "rss=", "-p", str(os.getpid())]).split()[0])
+
+
+def stats(xs):
+    a = np.array(xs, dtype=np.float64)
+    q1, med, q3 = np.percentile(a, [25, 50, 75])
+    return dict(n=len(a), median=float(med), q1=float(q1), q3=float(q3),
+                min=float(a.min()), max=float(a.max()), mean=float(a.mean()), std=float(a.std()))
+
+
+def timed(fn):
+    t0 = time.perf_counter_ns()
+    fn()
+    return (time.perf_counter_ns() - t0) / 1e6  # ms
+
+
+def correctness(models):
+    """Cache-decode must equal no-cache recompute (also exercises ring buffer and recurrence)."""
+    T = 200
+    ids = torch.randint(0, VOCAB, (1, T))
+    out = {}
+    for name, m in models.items():
+        kv, window, linear = m.cfg
+        cache = m.new_cache(T, fill=False)
+        for pair in cache:
+            for t in pair:
+                t.zero_()
+        # full-capacity caches use slot = step % T = step, so slots fill in order
+        for t in range(T):
+            logits = m.step(ids[:, t:t + 1], cache, t)
+        ref = m.forward_full(ids)
+        err = (logits - ref).abs().max().item() / ref.abs().max().item()
+        assert err < 1e-4, (name, err)
+        out[name] = err
+    # window really bites: window=64, T=200
+    m = Model(8, 64, False)
+    cache = [(torch.zeros(1, 8, 64, HD), torch.zeros(1, 8, 64, HD)) for _ in range(L)]
+    for t in range(T):
+        logits = m.step(ids[:, t:t + 1], cache, t)
+    ref = m.forward_full(ids)
+    err = (logits - ref).abs().max().item() / ref.abs().max().item()
+    assert err < 1e-4, ("SWA-64", err)
+    out["SWA-64(T=200)"] = err
+    return out
+
+
+def main():
+    info = dict(
+        machine=subprocess.check_output(["sysctl", "-n", "machdep.cpu.brand_string"]).decode().strip(),
+        memsize_gib=int(subprocess.check_output(["sysctl", "-n", "hw.memsize"]).decode()) / 2**30,
+        ncpu=int(subprocess.check_output(["sysctl", "-n", "hw.ncpu"]).decode()),
+        os=platform.platform(), python=sys.version.split()[0], torch=torch.__version__,
+        numpy=np.__version__, device=DEVICE, dtype=str(DTYPE), torch_threads=torch.get_num_threads(),
+        mps_available=bool(torch.backends.mps.is_available()),
+        config=dict(L=L, D=D, H=H, HD=HD, DFF=DFF, VOCAB=VOCAB, WINDOW=WINDOW),
+        protocol=dict(decode_warmup=DECODE_WARMUP, decode_steps=DECODE_STEPS,
+                      nocache_warmup=NOCACHE_WARMUP, nocache_reps=NOCACHE_REPS),
+    )
+    models = {n: Model(c["kv"], c["window"], c["linear"]).eval() for n, c in VARIANTS.items()}
+    info["params_M"] = {n: sum(p.numel() for p in m.parameters()) / 1e6 for n, m in models.items()}
+    print(json.dumps(info, indent=1), flush=True)
+    res = dict(info=info)
+
+    t0 = time.time()
+    loadavg0 = os.getloadavg()
+    res["correctness_max_rel_err"] = correctness(models)
+    print("correctness OK", res["correctness_max_rel_err"], flush=True)
+
+    # ---- 1) decode latency with cache
+    res["decode_cached_ms"] = {}
+    tok = torch.randint(0, VOCAB, (1, 1))
+    for name, m in models.items():
+        res["decode_cached_ms"][name] = {}
+        for T in DECODE_CTX:
+            cache = m.new_cache(T)
+            nb = cache_nbytes(cache)
+            assert nb == kv_formula_bytes(name, T), (name, T, nb, kv_formula_bytes(name, T))
+            for i in range(DECODE_WARMUP):
+                m.step(tok, cache, T - 1 + i)
+            ts = [timed(lambda i=i: m.step(tok, cache, T - 1 + i)) for i in range(DECODE_STEPS)]
+            res["decode_cached_ms"][name][T] = dict(stats(ts), cache_bytes=nb)
+            print(f"decode {name:8s} T={T:6d} median={np.median(ts):8.3f} ms  cache={nb/2**20:9.2f} MiB", flush=True)
+            del cache; gc.collect()
+
+    # ---- 2) per-token latency WITHOUT cache (recompute the whole prefix)
+    res["decode_nocache_ms"] = {}
+    for name, m in models.items():
+        res["decode_nocache_ms"][name] = {}
+        for T in NOCACHE_CTX:
+            ids = torch.randint(0, VOCAB, (1, T))
+            for _ in range(NOCACHE_WARMUP):
+                m.forward_full(ids)
+            ts = [timed(lambda: m.forward_full(ids)) for _ in range(NOCACHE_REPS)]
+            res["decode_nocache_ms"][name][T] = stats(ts)
+            print(f"nocache {name:8s} T={T:5d} median={np.median(ts):9.2f} ms", flush=True)
+
+    # ---- 3) cache bytes and peak RSS vs context (fresh process per point, ru_maxrss delta)
+    res["memory"] = {}
+    for name in models:
+        res["memory"][name] = {}
+        for T in MEM_CTX:
+            out = subprocess.check_output([sys.executable, os.path.abspath(__file__), "--mem", name, str(T)])
+            r = json.loads(out.decode().strip().splitlines()[-1])
+            assert r["cache_bytes"] == r["formula_bytes"] == kv_formula_bytes(name, T)
+            res["memory"][name][T] = r
+            print(f"mem {name:8s} T={T:7d} cache={r['cache_bytes']/2**20:10.2f} MiB "
+                  f"peakRSS delta={r['maxrss_delta_bytes']/2**20:10.2f} MiB", flush=True)
+
+    # ---- 4) fit latency = a + b*T on cached decode
+    res["fit"] = {}
+    for name in models:
+        xs = np.array(DECODE_CTX, dtype=float)
+        ys = np.array([res["decode_cached_ms"][name][T]["median"] for T in DECODE_CTX])
+        b, a = np.polyfit(xs, ys, 1)
+        d0, d1 = res["decode_cached_ms"][name][DECODE_CTX[0]], res["decode_cached_ms"][name][DECODE_CTX[-1]]
+        dms = d1["median"] - d0["median"]
+        dbytes = d1["cache_bytes"] - d0["cache_bytes"]
+        res["fit"][name] = dict(intercept_ms=float(a), slope_ms_per_1k_tokens=float(b * 1000),
+                                weights_MiB=info["params_M"][name] * 1e6 * BYTES / 2**20,
+                                delta_ms_first_to_last=dms, delta_cache_MiB=dbytes / 2**20,
+                                implied_cache_GBps=(dbytes / 1e9) / (dms / 1e3) if dbytes > 0 and dms > 0 else None)
+
+    res["total_runtime_s"] = time.time() - t0
+    res["loadavg_start_end"] = [loadavg0, os.getloadavg()]
+    out_name = sys.argv[1] if len(sys.argv) > 1 else "results.json"
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), out_name), "w") as f:
+        json.dump(res, f, indent=1)
+    print("done in %.1f s" % res["total_runtime_s"])
+
+
+def mem_child(name, T):
+    import resource
+    c = VARIANTS[name]
+    m = Model(c["kv"], c["window"], c["linear"]).eval()
+    warm = m.new_cache(16)
+    m.step(torch.randint(0, VOCAB, (1, 1)), warm, 15)  # touch weights and allocator once
+    del warm; gc.collect()
+    base = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss  # bytes on macOS
+    cache = m.new_cache(T)  # allocate and fill: pages are touched
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    print(json.dumps(dict(cache_bytes=cache_nbytes(cache), formula_bytes=kv_formula_bytes(name, T),
+                          maxrss_delta_bytes=peak - base)))
+
+
+if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] == "--mem":
+        mem_child(sys.argv[2], int(sys.argv[3]))
+    else:
+        main()
+```
+
+```python title="agg.py"
+import json
+import numpy as np
+
+runs = [json.load(open(f"results_run{i}.json")) for i in (1, 2, 3)]
+agg = {"decode_cached_ms": {}, "decode_nocache_ms": {}}
+for sec in agg:
+    for name in runs[0][sec]:
+        agg[sec][name] = {}
+        for T in runs[0][sec][name]:
+            meds = [r[sec][name][T]["median"] for r in runs]
+            iqrs = [r[sec][name][T]["q3"] - r[sec][name][T]["q1"] for r in runs]
+            agg[sec][name][T] = dict(run_medians=meds, median_of_medians=float(np.median(meds)),
+                                     run_min=min(meds), run_max=max(meds),
+                                     mean_within_run_iqr=float(np.mean(iqrs)))
+json.dump(dict(runs=runs, aggregate=agg), open("results.json", "w"), indent=1)
+
+for sec in agg:
+    print(sec)
+    for name in agg[sec]:
+        for T, a in agg[sec][name].items():
+            print(f"  {name:8s} T={T:>6s} med-of-med={a['median_of_medians']:8.2f}  runs=[{a['run_min']:.2f}, {a['run_max']:.2f}]  iqr~{a['mean_within_run_iqr']:.2f}")
+print("loadavg", [r["loadavg_start_end"] for r in runs])
+print("runtime", [round(r["total_runtime_s"]) for r in runs])
+for r in runs:
+    print({n: (round(v["intercept_ms"], 2), round(v["slope_ms_per_1k_tokens"], 3), v["implied_cache_GBps"]) for n, v in r["fit"].items()})
+```
+
+## 10. 재현 방법
+
+```bash title="terminal"
+python3.14 -m venv venv
+./venv/bin/pip install torch numpy
+for i in 1 2 3; do ./venv/bin/python bench.py results_run$i.json; done
+./venv/bin/python agg.py
+```
+
+참고로 시스템 기본 `python3`(3.9.6)가 아니라 Homebrew의 3.14를 썼다. 3.11로 venv를 만드는 시도는 ensurepip 단계에서 실패해서 3.14로 바꿨다. torch 2.15.0이 이 환경의 pip에서 받아진 버전이고, 다른 버전에서는 숫자가 달라질 수 있다.
+
+## 시리즈 마무리
+
+8주 동안의 흐름을 한 줄로 줄이면 이렇다. **2026년 아키텍처 경쟁의 큰 부분은 "어느 정보를 얼마나 싸게 들고 있는가"였고, 그 비용은 식 하나로 계산되며, 계산은 이번 실측에서 바이트 단위로 맞았다.**
+
+하지만 이번 실험이 보여 준 더 현실적인 교훈은 두 가지다. 첫째, 바이트가 줄어도 속도가 같은 비율로 줄지 않을 수 있다. 장치와 구현이 중간에 끼어 있다. 둘째, 새 모델의 어텐션 카드를 읽을 때 "캐시를 몇 배 줄였나"는 시작일 뿐이고, 그 모델이 돌아갈 장치에서 병목이 어디인지를 같이 물어야 한다.
+
+### 다음에 읽을 것
+
+- 갤러리의 [KV cache 계산 설명](https://sebastianraschka.com/llm-architecture-gallery/kv-cache-calculations/)을 다시 읽고, 이 글의 공식(창 크기, 재귀 상태 확장)이 갤러리의 계산 방식과 어떻게 대응되는지 확인한다.
+- 이 스크립트의 `DTYPE`을 bfloat16으로 바꾸고 캐시 바이트가 정확히 절반이 되는지 확인한다. 속도는 CPU에서 오히려 느려질 수 있으니 결과를 예단하지 말고 직접 재 본다.
+- GPU가 있는 환경에서 같은 스크립트를 `DEVICE`만 바꿔 돌려 보고, 6절의 "바이트 비율 대 지연 비율" 표를 다시 채워 본다. 그 결과가 이 글의 추정과 맞는지 확인하는 것이 이번 실측의 가장 좋은 후속이다.
+- [1주차](/blog/2026-12-10-llm-architecture-anatomy-1-map/)의 6개 체크리스트로 돌아가, 새 모델 하나를 골라 어느 항이 줄었는지 다시 분해해 본다.
+
+## 8주차 과제
+
+- [ ] `VARIANTS`에 KV head 4개짜리 GQA를 추가하고, 캐시 바이트가 공식과 맞는지 `assert`가 통과하는지 확인한다.
+- [ ] `WINDOW`를 128과 1,024로 바꿔 SWA의 평평한 지연이 창 크기에 따라 어떻게 달라지는지 잰다.
+- [ ] 같은 스크립트를 두 번 연달아 돌려 보고, 자신의 기계에서 실행 간 편차가 얼마나 되는지 직접 확인한다.
+- [ ] 6절의 표에서 "MHA T=8,192와 GQA-4 T=32,768의 캐시는 같은데 지연이 다르다"는 현상이 자신의 기계에서도 나오는지 본다.
+
+## 참고
+
+- 2주차: [어텐션 변형: MHA에서 Sliding Window까지](/blog/2026-12-10-llm-architecture-anatomy-2-attention-variants/) (KV cache 공식의 출처)
+- 1주차: [전체 지도 그리기](/blog/2026-12-10-llm-architecture-anatomy-1-map/)
+- Sebastian Raschka, [LLM Architecture Gallery](https://sebastianraschka.com/llm-architecture-gallery/) · [KV cache 계산 설명](https://sebastianraschka.com/llm-architecture-gallery/kv-cache-calculations/)
+- Ainslie et al., [GQA](https://arxiv.org/abs/2305.13245) (2023)
+- Katharopoulos et al., [Transformers are RNNs](https://arxiv.org/abs/2006.16236) (2020), 이번 Linear 변형의 elu+1 선형 어텐션
+- 측정 원본: 이 글의 `results.json` (실행 3회 raw 결과와 집계)

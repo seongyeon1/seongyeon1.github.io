@@ -1,0 +1,1058 @@
+---
+title: "LLM 아키텍처 해부 7주차 — 직접 구현: GPT-2에서 Llama, Qwen3 스타일까지 부품을 하나씩 바꿔 보기"
+date: "2026-12-15T10:10:00+09:00"
+category: "guide"
+tags: ["LLM", "transformer", "MoE", "python"]
+summary: "100K 파라미터짜리 작은 모델 하나를 GPT-2 스타일로 만들고, LayerNorm→RMSNorm, 절대 위치→RoPE, GELU→SwiGLU, MHA→GQA, QK-Norm, tiny MoE 순서로 부품을 하나씩 갈아 끼운다. 모든 코드는 CPU에서 직접 실행했고, 단계마다 동치성 검사와 실제 출력을 함께 싣는다."
+series: "LLM 아키텍처 해부"
+seriesOrder: 7
+math: true
+---
+
+[1주차](/blog/2026-12-10-llm-architecture-anatomy-1-map/)에서 "뼈대는 그대로고 부품이 바뀌었다"고 정리했고, [2주차](/blog/2026-12-10-llm-architecture-anatomy-2-attention-variants/)에서는 어텐션 변형을 KV cache 계산식으로 읽었다. 지금까지는 **읽기**였다. 이번 주는 **손으로 바꿔 끼우는** 주다.
+
+작은 Transformer 하나를 GPT-2 스타일로 만들고, 부품을 한 번에 하나씩 교체해서 Llama 3 스타일, Qwen3 스타일로 바꾼다. 교체할 때마다 "정말 같은 일을 하는가"를 확인하는 짧은 검사 스크립트를 돌린다.
+
+<Callout type="note">
+이 글의 코드는 전부 **복사해서 그대로 실행되는 버전**이다. 아래 환경에서 글에 실린 블록을 순서대로 추출해 실행했고, `text` 블록의 출력은 그때 실제로 나온 값이다. 난수 시드를 고정했지만 PyTorch 버전과 CPU에 따라 소수점 끝자리는 달라질 수 있다.
+</Callout>
+
+## 0. 오늘 만들 것과 준비물
+
+오늘의 사다리는 아래 일곱 칸이다. 각 칸은 바로 앞 칸에서 **딱 하나만** 바꾼다.
+
+| 단계 | 바꾸는 부품 | 이전 → 이후 | 해당 절 |
+|---|---|---|---|
+| 0 | 기준점 | GPT-2 스타일: LayerNorm, 절대 위치 임베딩, GELU, MHA, bias 있음 | 2, 8 |
+| 1 | 정규화 | LayerNorm → RMSNorm | 2 |
+| 2 | 위치 정보 | 학습된 절대 위치 → RoPE | 3 |
+| 3 | FFN | GELU MLP → SwiGLU (bias도 함께 제거) | 4 |
+| 4 | 어텐션 | MHA → GQA (Llama 3 스타일 완성) | 5 |
+| 5 | 안정화 | QK-Norm 추가 (Qwen3 스타일 완성) | 6 |
+| 6 | FFN (선택) | dense → tiny MoE (Qwen3-MoE 스타일) | 7 |
+
+준비물은 Python과 PyTorch뿐이다. GPU는 필요 없다. 이 글은 아래 환경에서 실행했다.
+
+- macOS (Apple Silicon, arm64), **CPU만 사용**
+- Python 3.14.5, PyTorch 2.15.0, NumPy 2.5.5
+
+다른 버전은 시험하지 않았다. 직접 만든 RMSNorm과 비교하는 데 쓰는 `nn.RMSNorm`은 PyTorch 2.4 이상에서 제공되는 것으로 알고 있다.
+
+```bash
+python3 -m venv venv
+source venv/bin/activate
+pip install torch numpy
+mkdir lab && cd lab
+```
+
+이후 모든 파일은 `lab/` 안에 만든다. 먼저 환경을 확인한다.
+
+```python title="versions.py"
+import platform, sys
+import numpy, torch
+
+print("python", sys.version.split()[0], "| torch", torch.__version__, "| numpy", numpy.__version__)
+print("platform", platform.system(), platform.machine(), "| CUDA 사용 가능:", torch.cuda.is_available())
+```
+
+```bash
+python versions.py
+```
+
+```text
+python 3.14.5 | torch 2.15.0 | numpy 2.5.5
+platform Darwin arm64 | CUDA 사용 가능: False
+```
+
+`CUDA 사용 가능: False`라면 정상이다. 이 글의 모든 숫자는 CPU 결과다.
+
+## 1. 장난감 말뭉치 만들기
+
+실제 모델을 학습할 수는 없으니, 아키텍처 부품이 "학습이 되는 모델"을 만드는지만 확인할 수 있는 작은 말뭉치를 쓴다. 외부 파일 없이 난수로 문장을 찍어내는 **글자 단위** 말뭉치다. 주어, 동사, 목적어, 부사를 조합하므로 문법은 있지만 같은 문장이 반복된다.
+
+```python title="data.py"
+import random
+import torch
+
+
+def make_corpus(n_sent=3000, seed=0):
+    rng = random.Random(seed)
+    subj = ["the cat", "the dog", "a bird", "my friend", "the robot", "an old man"]
+    verb = ["sees", "likes", "follows", "hears", "finds"]
+    obj = ["the moon", "a red ball", "the river", "some bread", "the little house"]
+    adv = ["", " today", " again", " in the morning", " at night"]
+    lines = []
+    for _ in range(n_sent):
+        s, v, o, a = rng.choice(subj), rng.choice(verb), rng.choice(obj), rng.choice(adv)
+        lines.append(f"{s} {v} {o}{a}.")
+    return "\n".join(lines)
+
+
+class CharData:
+    def __init__(self, text, ctx):
+        self.chars = sorted(set(text))
+        self.stoi = {c: i for i, c in enumerate(self.chars)}
+        ids = torch.tensor([self.stoi[c] for c in text])
+        n = int(len(ids) * 0.9)
+        self.train, self.val = ids[:n], ids[n:]
+        self.ctx, self.vocab = ctx, len(self.chars)
+
+    def encode(self, s):
+        return torch.tensor([[self.stoi[c] for c in s]])
+
+    def decode(self, ids):
+        return "".join(self.chars[i] for i in ids)
+
+    def batch(self, split, bs, gen):
+        d = self.train if split == "train" else self.val
+        ix = torch.randint(len(d) - self.ctx - 1, (bs,), generator=gen)
+        x = torch.stack([d[i : i + self.ctx] for i in ix])
+        y = torch.stack([d[i + 1 : i + 1 + self.ctx] for i in ix])
+        return x, y
+```
+
+`CharData`는 글자를 정수 id로 바꾸고 90%를 train, 10%를 val로 나눈다. `batch`는 길이 64짜리 입력 `x`와, 그것을 한 칸 민 정답 `y`를 돌려준다. 다음 글자 맞히기(next-token prediction)의 가장 단순한 형태다.
+
+```python title="peek.py"
+import torch
+from data import make_corpus, CharData
+
+text = make_corpus()
+data = CharData(text, ctx=64)
+print(text[:96])
+print("글자 수:", len(text), "| 어휘:", data.vocab)
+print("어휘 목록:", repr("".join(data.chars)))
+x, y = data.batch("train", 2, torch.Generator().manual_seed(0))
+print("배치 모양:", tuple(x.shape), "| y는 x를 한 칸 민 것:", bool((x[:, 1:] == y[:, :-1]).all()))
+```
+
+```bash
+python peek.py
+```
+
+```text
+my friend hears the moon again.
+the robot hears some bread again.
+my friend follows the little h
+글자 수: 105173 | 어휘: 24
+어휘 목록: '\n .abcdefghiklmnorstuvwy'
+배치 모양: (2, 64) | y는 x를 한 칸 민 것: True
+```
+
+어휘가 24개뿐이라서 임베딩 표가 작다. 그래서 파라미터 대부분이 어텐션과 FFN에 몰려 있어 부품 교체의 효과를 보기에 좋다.
+
+## 2. LayerNorm을 RMSNorm으로 바꾸기
+
+GPT-2는 LayerNorm을 쓴다. 평균을 빼고 분산으로 나눈 뒤, 학습되는 이득(`g`)과 편향(`b`)을 적용한다.
+
+$$
+\text{LayerNorm}(x) = \frac{x-\mu}{\sqrt{\sigma^2+\epsilon}} \odot g + b
+$$
+
+Llama 이후의 표준인 RMSNorm은 **평균 빼기와 편향을 없애고** 제곱평균제곱근(RMS)으로만 나눈다.
+
+$$
+\text{RMSNorm}(x) = \frac{x}{\sqrt{\frac{1}{d}\sum_i x_i^2+\epsilon}} \odot g
+$$
+
+계산이 단순하고 파라미터가 절반이다. `model.py`를 새로 만들고 아래 블록을 넣는다. 이 파일은 글을 따라가며 **같은 파일 끝에 계속 이어 붙인다**. 블록 사이에는 빈 줄 두 줄을 둔다.
+
+`Cfg`에는 이번 글 전체에서 쓸 스위치를 미리 모아 두었다. 바로 이 스위치들이 "GPT-2냐 Qwen3냐"를 결정한다.
+
+```python title="model.py"
+from dataclasses import dataclass, replace
+
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+
+@dataclass
+class Cfg:
+    vocab: int = 24            # 이번 글의 장난감 말뭉치 어휘 크기
+    ctx: int = 64
+    d: int = 64
+    n_layers: int = 2
+    n_heads: int = 4
+    n_kv_heads: int = 4        # n_heads와 같으면 MHA, 1이면 MQA, 그 사이가 GQA
+    head_dim: int = 16
+    ffn_hidden: int = 256
+    norm: str = "layernorm"    # "layernorm" | "rmsnorm"
+    pos: str = "abs"           # "abs" | "rope"
+    act: str = "gelu"          # "gelu" | "swiglu"
+    qk_norm: bool = False
+    bias: bool = True
+    rope_theta: float = 10000.0
+    n_experts: int = 0         # 0이면 dense FFN
+    top_k: int = 2
+    moe_hidden: int = 64
+
+
+class RMSNorm(nn.Module):
+    def __init__(self, dim, eps=1e-6):
+        super().__init__()
+        self.eps = eps
+        self.weight = nn.Parameter(torch.ones(dim))
+
+    def forward(self, x):
+        x32 = x.float()
+        out = x32 * torch.rsqrt(x32.pow(2).mean(-1, keepdim=True) + self.eps)
+        return (out * self.weight).to(x.dtype)
+
+
+def make_norm(kind, dim):
+    return nn.LayerNorm(dim, eps=1e-5) if kind == "layernorm" else RMSNorm(dim)
+```
+
+검사 스크립트로 확인한다. 직접 만든 RMSNorm이 PyTorch 내장과 같은지, 수식대로인지, LayerNorm과 무엇이 다른지 본다.
+
+```python title="check_norm.py"
+import torch
+import torch.nn as nn
+from model import RMSNorm, make_norm
+
+torch.manual_seed(0)
+x = torch.randn(2, 5, 64) * 3 + 1
+
+# 1) 직접 만든 RMSNorm == PyTorch 내장 nn.RMSNorm
+ours, ref = RMSNorm(64, eps=1e-6), nn.RMSNorm(64, eps=1e-6)
+print("RMSNorm vs nn.RMSNorm max diff :", (ours(x) - ref(x)).abs().max().item())
+
+# 2) 정의대로 계산: x / sqrt(mean(x^2) + eps)
+manual = x / (x.pow(2).mean(-1, keepdim=True) + 1e-6).sqrt()
+print("RMSNorm vs 수식 직접 계산 diff  :", (ours(x) - manual).abs().max().item())
+
+# 3) LayerNorm과의 차이: 평균을 빼는가
+ln, rn = make_norm("layernorm", 64), make_norm("rmsnorm", 64)
+print("출력 평균  LayerNorm:", round(ln(x).mean(-1).abs().max().item(), 6),
+      "| RMSNorm:", round(rn(x).mean(-1).abs().max().item(), 4))
+print("출력 RMS   LayerNorm:", round(ln(x).pow(2).mean(-1).sqrt().mean().item(), 4),
+      "| RMSNorm:", round(rn(x).pow(2).mean(-1).sqrt().mean().item(), 4))
+
+# 4) 파라미터 수 (d=64)
+count = lambda m: sum(p.numel() for p in m.parameters())
+print("파라미터  LayerNorm:", count(ln), "| RMSNorm:", count(rn))
+```
+
+```bash
+python check_norm.py
+```
+
+```text
+RMSNorm vs nn.RMSNorm max diff : 0.0
+RMSNorm vs 수식 직접 계산 diff  : 2.384185791015625e-07
+출력 평균  LayerNorm: 0.0 | RMSNorm: 0.5232
+출력 RMS   LayerNorm: 1.0 | RMSNorm: 1.0
+파라미터  LayerNorm: 128 | RMSNorm: 64
+```
+
+- 내장 `nn.RMSNorm`과의 차이가 0이고, 수식 직접 계산과도 float32 오차 수준(`1e-7`)이다. 구현이 맞다.
+- LayerNorm은 출력 평균이 0이 되도록 만들지만, RMSNorm은 평균을 건드리지 않아서(입력 평균이 1 근처였다) 출력 평균이 0.52로 남는다. 둘 다 출력의 RMS는 1이다. 평균 보정을 포기하는 대신 연산과 파라미터(128 → 64)를 줄인 것이다.
+
+<Callout type="tip">
+RMSNorm은 보통 품질을 올리려고 바꾸는 부품이 아니다. 계산을 줄이면서 품질은 비슷하게 유지하려는 선택이다. 11절의 사다리 실험에서도 이 단계는 손실이 거의 그대로다.
+</Callout>
+
+## 3. 절대 위치 임베딩을 RoPE로 바꾸기
+
+GPT-2는 위치마다 학습되는 벡터 하나를 입력 임베딩에 **더한다**. RoPE는 입력에 더하지 않고, 어텐션 직전에 query와 key를 위치에 비례한 각도로 **회전**시킨다.
+
+벡터의 차원을 둘씩 짝지어 2차원 평면의 회전으로 보고, 위치 $m$의 토큰은 짝마다 $m\theta_i$만큼 돌린다. 이렇게 하면 내적이 두 위치의 **차이**에만 의존한다.
+
+$$
+\langle R_m q,\; R_n k\rangle = \langle q,\; R_{n-m} k\rangle
+$$
+
+아래 구현은 차원을 앞 절반과 뒤 절반으로 나눠 짝짓는 방식(`rotate_half`)이다. Hugging Face의 Llama, Qwen3 구현이 쓰는 배치와 같다. 원 논문은 인접한 두 차원을 짝짓는 배치를 쓰므로, 공개 체크포인트를 가져올 때는 어느 쪽 배치인지 맞춰야 한다.
+
+```python title="model.py"
+def rope_cache(head_dim, max_len, theta):
+    inv = 1.0 / theta ** (torch.arange(0, head_dim, 2).float() / head_dim)
+    ang = torch.arange(max_len).float()[:, None] * inv[None, :]   # (T, hd/2)
+    ang = torch.cat([ang, ang], dim=-1)                           # (T, hd)
+    return ang.cos(), ang.sin()
+
+
+def apply_rope(x, cos, sin):          # x: (B, H, T, hd), cos/sin: (T, hd)
+    h = x.shape[-1] // 2
+    rot = torch.cat([-x[..., h:], x[..., :h]], dim=-1)
+    return x * cos + rot * sin
+```
+
+회전각의 기준 `theta`(base)는 모델마다 다르다. GPT-NeoX와 초기 Llama는 10,000, Llama 3는 500,000, Qwen3는 1,000,000을 쓴다. base가 클수록 느리게 도는 짝이 많아져 긴 컨텍스트에 유리하다. partial RoPE, NoPE 같은 변형은 [3주차](/blog/2026-12-15-llm-architecture-anatomy-3-positional-encoding/)에서 다뤘다.
+
+이제 "상대 위치에만 의존한다"는 성질을 직접 확인한다.
+
+```python title="check_rope.py"
+import torch
+from model import rope_cache, apply_rope
+
+torch.manual_seed(0)
+hd, T = 16, 128
+cos, sin = rope_cache(hd, T, 10000.0)
+q, k = torch.randn(hd), torch.randn(hd)
+
+def score(m, n):
+    """위치 m의 query와 위치 n의 key를 RoPE로 돌린 뒤의 내적"""
+    qm = apply_rope(q[None, None, None], cos[m : m + 1], sin[m : m + 1])
+    kn = apply_rope(k[None, None, None], cos[n : n + 1], sin[n : n + 1])
+    return (qm * kn).sum().item()
+
+# 1) 상대 위치 성질: 거리 m-n이 같으면 절대 위치가 달라도 점수가 같다
+for m, n in [(10, 7), (50, 47), (120, 117)]:
+    print(f"m={m:3d} n={n:3d} (거리 {m-n}) score = {score(m, n):.6f}")
+print("거리 3 vs 거리 10 :", round(score(10, 7), 6), "vs", round(score(20, 10), 6))
+
+# 2) RoPE는 회전이라 벡터 길이를 바꾸지 않는다
+x = torch.randn(1, 1, T, hd)
+y = apply_rope(x, cos, sin)
+print("길이 보존 max diff :", (x.norm(dim=-1) - y.norm(dim=-1)).abs().max().item())
+
+# 3) 위치 0은 회전각 0, 즉 항등
+print("위치 0 항등 diff   :", (y[0, 0, 0] - x[0, 0, 0]).abs().max().item())
+```
+
+```bash
+python check_rope.py
+```
+
+```text
+m= 10 n=  7 (거리 3) score = -2.904440
+m= 50 n= 47 (거리 3) score = -2.904438
+m=120 n=117 (거리 3) score = -2.904432
+거리 3 vs 거리 10 : -2.90444 vs -5.309593
+길이 보존 max diff : 4.76837158203125e-07
+위치 0 항등 diff   : 0.0
+```
+
+- 거리가 3으로 같은 세 쌍 (10,7), (50,47), (120,117)은 절대 위치가 달라도 점수가 `-2.9044`로 같다(끝자리 차이는 float32 오차). 거리를 10으로 바꾸면 `-5.3096`으로 달라진다. 점수가 거리의 함수라는 뜻이다.
+- 회전이므로 벡터의 길이는 보존된다. 위치 0은 회전각이 0이라 입력이 그대로다.
+
+## 4. GELU MLP를 SwiGLU로 바꾸기
+
+GPT-2의 FFN은 `d → 4d → d` 두 번의 선형 변환 사이에 GELU를 둔다. Llama 이후는 **게이트가 달린 FFN**인 SwiGLU를 쓴다.
+
+$$
+\text{FFN}(x) = W_{down}\big(\text{SiLU}(W_{gate}\,x) \odot W_{up}\,x\big)
+$$
+
+행렬이 2개에서 3개로 늘어나므로, 파라미터를 비슷하게 맞추려고 중간 차원을 $4d$의 약 $2/3$로 줄이는 것이 관례다. 여기서는 $d=64$이므로 $256 \times 2/3 \approx 171$이고, 8의 배수인 168을 쓴다.
+
+`model.py` 끝에 이어 붙인다.
+
+```python title="model.py"
+class GeluFFN(nn.Module):                      # GPT-2: up -> GELU -> down
+    def __init__(self, c):
+        super().__init__()
+        self.up = nn.Linear(c.d, c.ffn_hidden, bias=c.bias)
+        self.down = nn.Linear(c.ffn_hidden, c.d, bias=c.bias)
+
+    def forward(self, x):
+        return self.down(F.gelu(self.up(x), approximate="tanh"))
+
+
+class SwiGLU(nn.Module):                       # Llama/Qwen: (SiLU(gate) * up) -> down
+    def __init__(self, d, hidden, bias=False):
+        super().__init__()
+        self.gate = nn.Linear(d, hidden, bias=bias)
+        self.up = nn.Linear(d, hidden, bias=bias)
+        self.down = nn.Linear(hidden, d, bias=bias)
+
+    def forward(self, x):
+        return self.down(F.silu(self.gate(x)) * self.up(x))
+```
+
+```python title="check_ffn.py"
+import torch
+from model import Cfg, GeluFFN, SwiGLU
+
+count = lambda m: sum(p.numel() for p in m.parameters())
+c = Cfg()                                        # d=64, ffn_hidden=256
+gelu = GeluFFN(c)
+print("GELU FFN   (hidden 256, bias 포함):", count(gelu))
+for h in [168, 171, 256]:
+    print(f"SwiGLU     (hidden {h}, bias 없음):", count(SwiGLU(64, h)))
+
+# SwiGLU 정의 확인: down( silu(gate x) * up x )
+torch.manual_seed(0)
+s, x = SwiGLU(64, 168), torch.randn(3, 64)
+manual = s.down.weight @ (torch.nn.functional.silu(s.gate.weight @ x[0]) * (s.up.weight @ x[0]))
+print("SwiGLU 직접 계산 diff:", (s(x)[0] - manual).abs().max().item())
+```
+
+```bash
+python check_ffn.py
+```
+
+```text
+GELU FFN   (hidden 256, bias 포함): 33088
+SwiGLU     (hidden 168, bias 없음): 32256
+SwiGLU     (hidden 171, bias 없음): 32832
+SwiGLU     (hidden 256, bias 없음): 49152
+SwiGLU 직접 계산 diff: 8.940696716308594e-08
+```
+
+- GELU FFN은 33,088개(bias 포함), SwiGLU(168)는 32,256개(bias 없음)다. 비슷한 예산에서 비교하게 되었다. 중간 차원 256을 그대로 쓰면 49,152개로 1.5배가 된다.
+- 직접 쓴 수식과의 차이가 `1e-7` 수준이라 정의대로 동작한다.
+
+## 5. MHA를 GQA로 바꾸기
+
+이제 모델의 핵심인 어텐션이다. 2주차에서 본 대로 GQA는 query head 여러 개가 K/V head 하나를 공유한다. 구현은 의외로 짧다. K/V를 `n_kv_heads`개만 계산하고, 어텐션 직전에 `repeat_interleave`로 그룹 크기만큼 복제한다.
+
+이 클래스에는 세 가지가 함께 들어 있다.
+
+1. `n_kv_heads`: `n_heads`와 같으면 MHA, 1이면 MQA, 그 사이가 GQA다.
+2. `past`: KV cache. 과거 K/V에 새 K/V를 이어 붙인다. **캐시에는 복제 전의 작은 K/V를 저장**한다. GQA의 절감 효과가 여기서 나온다.
+3. `qk_norm`: 다음 절에서 설명한다. 지금은 꺼 두면 된다.
+
+마스크는 `tril(S - T)`로 만든다. 캐시에 과거 `S-T`개가 쌓여 있어도, 새 토큰 `T`개가 자기 위치까지만 보도록 하는 인과 마스크다. `model.py` 끝에 이어 붙인다.
+
+```python title="model.py"
+class Attention(nn.Module):
+    def __init__(self, c):
+        super().__init__()
+        self.c, self.group = c, c.n_heads // c.n_kv_heads
+        self.wq = nn.Linear(c.d, c.n_heads * c.head_dim, bias=c.bias)
+        self.wk = nn.Linear(c.d, c.n_kv_heads * c.head_dim, bias=c.bias)
+        self.wv = nn.Linear(c.d, c.n_kv_heads * c.head_dim, bias=c.bias)
+        self.wo = nn.Linear(c.n_heads * c.head_dim, c.d, bias=c.bias)
+        self.q_norm = RMSNorm(c.head_dim) if c.qk_norm else None
+        self.k_norm = RMSNorm(c.head_dim) if c.qk_norm else None
+
+    def forward(self, x, rope=None, past=None):
+        B, T, _ = x.shape
+        c = self.c
+        q = self.wq(x).view(B, T, c.n_heads, c.head_dim).transpose(1, 2)
+        k = self.wk(x).view(B, T, c.n_kv_heads, c.head_dim).transpose(1, 2)
+        v = self.wv(x).view(B, T, c.n_kv_heads, c.head_dim).transpose(1, 2)
+        if self.q_norm is not None:               # QK-Norm: RoPE 이전에 head별로 정규화
+            q, k = self.q_norm(q), self.k_norm(k)
+        if rope is not None:
+            q, k = apply_rope(q, *rope), apply_rope(k, *rope)
+        if past is not None:                      # KV cache: 과거 K/V 뒤에 이어 붙인다
+            k, v = torch.cat([past[0], k], dim=2), torch.cat([past[1], v], dim=2)
+        new_cache = (k, v)                        # 캐시에는 KV head 수 그대로 저장
+        k = k.repeat_interleave(self.group, dim=1)  # GQA: 그룹 안의 query head가 공유
+        v = v.repeat_interleave(self.group, dim=1)
+        S = k.shape[2]
+        mask = torch.ones(T, S, dtype=torch.bool, device=x.device).tril(S - T)
+        o = F.scaled_dot_product_attention(q, k, v, attn_mask=mask)
+        return self.wo(o.transpose(1, 2).reshape(B, T, -1)), new_cache
+```
+
+두 가지를 검사한다. 첫째, **GQA의 가중치를 그룹 수만큼 복제해서 넣은 MHA가 GQA와 정확히 같은 출력을 내는가**. GQA가 "K/V를 공유하는 MHA"라는 정의를 코드로 확인하는 것이다. 둘째, `n_kv_heads`를 줄일 때 파라미터와 캐시가 얼마나 줄어드는가.
+
+```python title="check_gqa.py"
+import torch
+from dataclasses import replace
+from model import Cfg, Attention, rope_cache
+
+torch.manual_seed(0)
+base = Cfg(pos="rope", norm="rmsnorm", bias=False)
+rope = rope_cache(base.head_dim, 16, base.rope_theta)
+x = torch.randn(2, 16, base.d)
+count = lambda m: sum(p.numel() for p in m.parameters())
+
+# 1) GQA(kv=2)의 가중치를 그룹 수만큼 복제해 MHA(kv=4)에 넣으면 출력이 같다
+gqa = Attention(replace(base, n_kv_heads=2))
+mha = Attention(replace(base, n_kv_heads=4))
+with torch.no_grad():
+    mha.wq.weight.copy_(gqa.wq.weight)
+    mha.wo.weight.copy_(gqa.wo.weight)
+    for name in ["wk", "wv"]:
+        w = getattr(gqa, name).weight.view(2, base.head_dim, base.d)       # (KV, hd, d)
+        getattr(mha, name).weight.copy_(w.repeat_interleave(2, 0).reshape(-1, base.d))
+y_gqa, _ = gqa(x, rope)
+y_mha, _ = mha(x, rope)
+print("GQA(kv=2) vs 복제한 MHA(kv=4) max diff:", (y_gqa - y_mha).abs().max().item())
+
+# 2) kv head 수에 따른 어텐션 파라미터와 KV cache 크기 (토큰 16개, 배치 2, fp32)
+print("kv_heads | attn 파라미터 | cache 모양 (K)        | 토큰당 cache 바이트(레이어 1개)")
+for kv in [4, 2, 1]:
+    a = Attention(replace(base, n_kv_heads=kv))
+    _, (k, v) = a(x, rope)
+    per_tok = (k.numel() + v.numel()) * 4 // (2 * 16)
+    print(f"   {kv}     | {count(a):12d}  | {str(tuple(k.shape)):21s} | {per_tok}")
+```
+
+```bash
+python check_gqa.py
+```
+
+```text
+GQA(kv=2) vs 복제한 MHA(kv=4) max diff: 0.0
+kv_heads | attn 파라미터 | cache 모양 (K)        | 토큰당 cache 바이트(레이어 1개)
+   4     |        16384  | (2, 4, 16, 16)        | 512
+   2     |        12288  | (2, 2, 16, 16)        | 256
+   1     |        10240  | (2, 1, 16, 16)        | 128
+```
+
+- 출력 차이가 정확히 0이다. GQA는 MHA의 특수한 경우(K/V 가중치가 그룹 안에서 같은 경우)다.
+- 캐시 크기는 KV head 수에 정비례한다. 레이어 하나, 토큰 하나당 `kv_heads × head_dim(16) × 2(K와 V) × 4B(fp32)`이므로 512B, 256B, 128B다. 2주차의 식 `레이어 수 × KV head 수 × head 차원 × 2 × 바이트`가 그대로 나온다.
+- 어텐션 파라미터도 K/V 투영이 줄어든 만큼(16,384 → 12,288 → 10,240) 감소한다.
+
+## 6. QK-Norm 붙이기
+
+Qwen3의 어텐션은 Llama 3와 거의 같고, 하나가 더 있다. query와 key를 **head 단위로 RMSNorm**한 뒤 RoPE를 적용한다. 5절 `Attention`에서 `qk_norm=True`일 때 켜지는 두 줄이다(5절 코드에서 발췌).
+
+```python
+if self.q_norm is not None:
+    q, k = self.q_norm(q), self.k_norm(k)
+```
+
+왜 필요할까? 어텐션 점수는 `q·k`의 크기에 직접 비례한다. 학습 중에 q, k의 노름이 커지면 softmax가 한쪽으로 쏠려 불안정해진다. QK-Norm은 노름을 정규화해서 점수의 크기를 고정한다. 아래 검사는 이 성질을 가장 직접적으로 보여 준다. query 투영 가중치를 10배로 키웠을 때 출력이 바뀌는지 본다.
+
+```python title="check_qk_norm.py"
+import torch
+from dataclasses import replace
+from model import Cfg, Attention, rope_cache
+
+torch.manual_seed(0)
+base = Cfg(norm="rmsnorm", pos="rope", bias=False, n_kv_heads=2)
+x = torch.randn(1, 16, base.d)
+rope = rope_cache(base.head_dim, 16, base.rope_theta)
+
+def change_after_scaling_q(qk_norm):
+    a = Attention(replace(base, qk_norm=qk_norm))
+    y0, _ = a(x, rope)
+    with torch.no_grad():
+        a.wq.weight.mul_(10)             # query 투영 가중치를 10배로 키운다
+    y1, _ = a(x, rope)
+    return (y0 - y1).abs().max().item()
+
+print("query x10 후 출력 변화  QK-Norm 없음:", round(change_after_scaling_q(False), 4))
+print("query x10 후 출력 변화  QK-Norm 있음:", f"{change_after_scaling_q(True):.1e}")
+```
+
+```bash
+python check_qk_norm.py
+```
+
+```text
+query x10 후 출력 변화  QK-Norm 없음: 0.6893
+query x10 후 출력 변화  QK-Norm 있음: 1.1e-06
+```
+
+QK-Norm이 없으면 query를 10배 키우는 순간 출력이 크게 바뀐다(0.69). 있으면 query의 크기가 정규화로 지워지므로 출력이 `1e-6` 수준으로만 바뀐다. 학습에서 q, k의 크기가 폭주해도 점수가 안정적이라는 뜻이다.
+
+## 7. 선택 과제로 tiny MoE 만들기
+
+여기부터는 선택이다. [4주차](/blog/2026-12-15-llm-architecture-anatomy-4-moe/)에서 다룬 MoE를 아주 작게 구현한다. Qwen3-MoE 방식을 축소한 것이다.
+
+1. 라우터(선형층 하나)가 토큰마다 expert별 점수를 낸다.
+2. 점수 상위 `top_k`개 expert만 고른다.
+3. 고른 expert들의 점수끼리 softmax해서 가중치를 만든다. 전체에서 softmax한 뒤 상위 k개를 다시 정규화하는 것과 수학적으로 같다.
+4. 선택된 expert의 출력을 가중합한다. 각 expert는 앞에서 만든 SwiGLU다.
+
+구현은 expert별로 "나를 고른 토큰"만 모아서 한 번에 계산하는 방식이다. `model.py` 끝에 이어 붙인다.
+
+```python title="model.py"
+class MoE(nn.Module):
+    """토큰마다 top_k개 expert만 실행하는 FFN (Qwen3-MoE 방식의 축소판)"""
+    def __init__(self, c):
+        super().__init__()
+        self.top_k = c.top_k
+        self.router = nn.Linear(c.d, c.n_experts, bias=False)
+        self.experts = nn.ModuleList(SwiGLU(c.d, c.moe_hidden) for _ in range(c.n_experts))
+
+    def forward(self, x):
+        B, T, D = x.shape
+        flat = x.reshape(-1, D)
+        w, idx = self.router(flat).topk(self.top_k, dim=-1)   # (N, k)
+        w = w.softmax(-1)                                      # 선택된 k개끼리 합이 1
+        out = torch.zeros_like(flat)
+        for e, expert in enumerate(self.experts):
+            tok, slot = (idx == e).nonzero(as_tuple=True)      # expert e를 고른 토큰들
+            if tok.numel():
+                out.index_add_(0, tok, expert(flat[tok]) * w[tok, slot, None])
+        self.last_idx = idx.detach()                           # 나중에 expert 부하를 보려고 저장
+        return out.view(B, T, D)
+```
+
+<Callout type="warning">
+이 구현에는 expert 부하를 고르게 만드는 보조 손실(load-balancing loss)이 없다. 실제 Qwen3-MoE 설정에는 `router_aux_loss_coef`가 있다. 여기서는 구조 이해가 목적이라 뺐다. 짧은 학습에서는 문제가 드러나지 않지만, 길게 학습하면 일부 expert만 쓰이는 쏠림이 생길 수 있다.
+</Callout>
+
+```python title="check_moe.py"
+import torch
+from dataclasses import replace
+from model import Cfg, MoE
+
+torch.manual_seed(0)
+c = replace(Cfg(), n_experts=4, top_k=2, moe_hidden=64)
+moe = MoE(c)
+x = torch.randn(2, 8, c.d)
+y = moe(x)
+
+# 토큰을 하나씩 돌리는 느린 정답과 비교
+ref = torch.zeros_like(y)
+for b in range(2):
+    for t in range(8):
+        logits = moe.router(x[b, t])
+        top_w, top_i = logits.topk(2)
+        top_w = top_w.softmax(-1)
+        for w, i in zip(top_w, top_i):
+            ref[b, t] += w * moe.experts[i](x[b, t])
+print("MoE vs 토큰별 루프 max diff:", (y - ref).abs().max().item())
+
+# 선택된 expert 번호와 expert별 토큰 수 (랜덤 초기화라 거의 고르게 퍼진다)
+print("첫 3개 토큰이 고른 expert:", moe.last_idx[:3].tolist())
+print("expert별 받은 토큰 수:", torch.bincount(moe.last_idx.flatten(), minlength=4).tolist(), "(합 =", 2 * 16, ")")
+
+# expert가 1개면 그냥 SwiGLU FFN과 같다
+one = MoE(replace(c, n_experts=1, top_k=1))
+print("expert 1개 == 단일 SwiGLU diff:", (one(x) - one.experts[0](x)).abs().max().item())
+```
+
+```bash
+python check_moe.py
+```
+
+```text
+MoE vs 토큰별 루프 max diff: 8.940696716308594e-08
+첫 3개 토큰이 고른 expert: [[1, 2], [3, 1], [0, 3]]
+expert별 받은 토큰 수: [8, 7, 10, 7] (합 = 32 )
+expert 1개 == 단일 SwiGLU diff: 0.0
+```
+
+- 토큰을 하나씩 도는 느린 정답과 비교해 차이가 `1e-7` 수준이다. 배치로 모아 계산하는 최적화가 결과를 바꾸지 않는다.
+- 랜덤 초기화 상태에서는 expert 배정 32건(토큰 16개 × top-2)이 [8, 7, 10, 7]로 고르게 퍼진다.
+- expert가 1개면 라우터 가중치가 1이라 단일 SwiGLU와 정확히 같다.
+
+## 8. 블록과 모델 조립하기
+
+부품이 모두 준비됐으니 조립한다. 구조는 1주차의 뼈대 그대로다.
+
+```text
+토큰 임베딩 (+ 절대 위치) → [ 정규화 → 어텐션 → 더하기, 정규화 → FFN → 더하기 ] × N → 정규화 → 출력 헤드
+```
+
+`Block`은 `Cfg`의 스위치를 보고 FFN을 고른다(`n_experts > 0`이면 MoE, 아니면 `act`에 따라 SwiGLU 또는 GELU). `LM`은 출력 헤드를 임베딩과 묶고(weight tying), `pos == "abs"`일 때만 위치 임베딩을, `"rope"`일 때만 cos/sin 표를 만든다. `forward`는 `caches`를 받으면 캐시에 쌓인 토큰 수를 시작 위치로 삼는다. 절대 위치 임베딩과 RoPE 모두 위치를 정확히 이어 가기 위해서다.
+
+```python title="model.py"
+class Block(nn.Module):
+    def __init__(self, c):
+        super().__init__()
+        self.n1, self.n2 = make_norm(c.norm, c.d), make_norm(c.norm, c.d)
+        self.attn = Attention(c)
+        if c.n_experts > 0:
+            self.ffn = MoE(c)
+        elif c.act == "swiglu":
+            self.ffn = SwiGLU(c.d, c.ffn_hidden, c.bias)
+        else:
+            self.ffn = GeluFFN(c)
+
+    def forward(self, x, rope, past):
+        a, cache = self.attn(self.n1(x), rope, past)
+        x = x + a
+        return x + self.ffn(self.n2(x)), cache
+
+
+class LM(nn.Module):
+    def __init__(self, c):
+        super().__init__()
+        self.c = c
+        self.tok = nn.Embedding(c.vocab, c.d)
+        self.pos = nn.Embedding(c.ctx, c.d) if c.pos == "abs" else None
+        self.blocks = nn.ModuleList(Block(c) for _ in range(c.n_layers))
+        self.norm = make_norm(c.norm, c.d)
+        self.head = nn.Linear(c.d, c.vocab, bias=False)
+        self.head.weight = self.tok.weight                       # weight tying
+        if c.pos == "rope":
+            cos, sin = rope_cache(c.head_dim, c.ctx, c.rope_theta)
+            self.register_buffer("cos", cos, persistent=False)
+            self.register_buffer("sin", sin, persistent=False)
+        self.apply(self._init)
+
+    @staticmethod
+    def _init(m):
+        if isinstance(m, (nn.Linear, nn.Embedding)):
+            nn.init.normal_(m.weight, std=0.02)
+            if getattr(m, "bias", None) is not None:
+                nn.init.zeros_(m.bias)
+
+    def forward(self, idx, targets=None, caches=None):
+        B, T = idx.shape
+        start = 0 if caches is None else caches[0][0].shape[2]  # 캐시에 쌓인 토큰 수
+        x, rope = self.tok(idx), None
+        if self.pos is not None:
+            x = x + self.pos(torch.arange(start, start + T, device=idx.device))
+        else:
+            rope = (self.cos[start : start + T], self.sin[start : start + T])
+        new = []
+        for i, blk in enumerate(self.blocks):
+            x, kv = blk(x, rope, None if caches is None else caches[i])
+            new.append(kv)
+        logits = self.head(self.norm(x))
+        loss = None
+        if targets is not None:
+            loss = F.cross_entropy(logits.reshape(-1, logits.size(-1)), targets.reshape(-1))
+        return logits, loss, new
+```
+
+생성 함수와 파라미터 계산 함수를 붙인다. `generate`는 `use_cache`로 두 방식을 모두 지원한다. `n_params`는 MoE에서 "토큰당 활성 파라미터"도 센다.
+
+```python title="model.py"
+@torch.no_grad()
+def generate(model, idx, n_new, use_cache=True):
+    """greedy 생성. use_cache=False면 매 스텝 전체 문장을 다시 계산한다."""
+    caches = None
+    for _ in range(n_new):
+        inp = idx[:, -1:] if (use_cache and caches is not None) else idx
+        logits, _, caches = model(inp, caches=caches if use_cache else None)
+        idx = torch.cat([idx, logits[:, -1].argmax(-1, keepdim=True)], dim=1)
+    return idx
+
+
+def n_params(model):
+    total = sum(p.numel() for p in model.parameters())      # tied weight는 한 번만 센다
+    c = model.c
+    if c.n_experts == 0:
+        return total, total
+    expert = sum(p.numel() for b in model.blocks for p in b.ffn.experts.parameters())
+    return total, total - expert * (c.n_experts - c.top_k) // c.n_experts
+```
+
+마지막으로 사다리 정의다. `replace`로 이전 단계의 설정에서 필요한 필드 하나만 바꾼다. 이 일곱 줄이 이 글의 요약이다.
+
+```python title="model.py"
+def ladder():
+    s0 = Cfg()                                                   # GPT-2 스타일
+    s1 = replace(s0, norm="rmsnorm")                             # 1) LayerNorm -> RMSNorm
+    s2 = replace(s1, pos="rope", rope_theta=500_000.0)           # 2) 절대 위치 -> RoPE
+    s3 = replace(s2, act="swiglu", ffn_hidden=168, bias=False)   # 3) GELU -> SwiGLU (+ bias 제거)
+    s4 = replace(s3, n_kv_heads=2)                               # 4) MHA -> GQA   (Llama 3 스타일)
+    s5 = replace(s4, qk_norm=True)                               # 5) QK-Norm      (Qwen3 스타일)
+    s6 = replace(s5, n_experts=4, top_k=2, moe_hidden=64)        # 6) dense FFN -> MoE
+    names = ["GPT-2", "+RMSNorm", "+RoPE", "+SwiGLU", "+GQA", "+QK-Norm", "+MoE"]
+    return list(zip(names, [s0, s1, s2, s3, s4, s5, s6]))
+```
+
+설정이 맞게 만들어졌는지 파라미터부터 센다.
+
+```python title="params.py"
+from model import ladder, LM, n_params
+
+print("단계        총 파라미터   토큰당 활성")
+for name, cfg in ladder():
+    total, active = n_params(LM(cfg))
+    print(f"{name:9s} {total:10,d} {active:12,d}")
+```
+
+```bash
+python params.py
+```
+
+```text
+단계        총 파라미터   토큰당 활성
+GPT-2        105,728      105,728
++RMSNorm     105,408      105,408
++RoPE        101,312      101,312
++SwiGLU       99,136       99,136
++GQA          90,944       90,944
++QK-Norm      91,008       91,008
++MoE         125,312       76,160
+```
+
+- `+RMSNorm`: 정규화의 bias가 사라져 320개 줄었다.
+- `+RoPE`: 위치 임베딩 표(64 × 64 = 4,096개)가 사라졌다.
+- `+SwiGLU`: bias 제거와 FFN 크기 변화로 줄었다.
+- `+GQA`: K/V 투영이 줄었다.
+- `+QK-Norm`: q_norm, k_norm 가중치(레이어당 32개 × 2개 레이어)로 64개 늘었다.
+- `+MoE`: 총 파라미터는 125,312개로 늘지만, 토큰당 활성 파라미터는 76,160개로 오히려 줄었다. "전체는 키우고 토큰당 연산은 줄이는" MoE의 정의가 그대로 숫자로 보인다.
+
+## 9. KV cache가 정말 같은 답을 내는지 확인하기
+
+모델이 조립됐으니 가장 중요한 정합성 검사를 한다. KV cache는 **계산을 아끼는 최적화일 뿐 결과를 바꾸면 안 된다.** 세 가지를 확인한다.
+
+1. 전체 8토큰을 한 번에 계산한 마지막 위치의 logits와, 앞 7개로 캐시를 만든 뒤 마지막 1개만 넣어 얻은 logits가 같은가
+2. 48토큰을 greedy로 생성했을 때 캐시를 쓴 결과와 안 쓴 결과가 같은가
+3. 인과성: 마지막 토큰을 바꿔도 앞 위치의 logits은 그대로인가
+
+```python title="check_cache.py"
+import torch
+from model import LM, generate, ladder
+
+torch.manual_seed(0)
+cfgs = dict(ladder())
+prompt = torch.randint(0, 24, (1, 8))
+print("모델        | logits max diff (캐시 vs 전체) | 생성 토큰 동일")
+for name in ["GPT-2", "+GQA", "+QK-Norm", "+MoE"]:
+    m = LM(cfgs[name]).eval()
+    # 1) 전체 재계산 vs 캐시: 마지막 위치 logits 비교
+    full, _, _ = m(prompt)
+    _, _, cache = m(prompt[:, :-1])                  # 앞 7개 prefill
+    step, _, _ = m(prompt[:, -1:], caches=cache)     # 마지막 1개만 계산
+    diff = (full[:, -1] - step[:, -1]).abs().max().item()
+    # 2) 48토큰 greedy 생성이 같은가
+    a = generate(m, prompt, 48, use_cache=False)
+    b = generate(m, prompt, 48, use_cache=True)
+    print(f"{name:10s}  | {diff:.2e}                    | {bool((a == b).all())}")
+
+# 3) 인과성: 미래 토큰을 바꿔도 앞 위치 logits은 그대로
+m = LM(cfgs["+QK-Norm"]).eval()
+x2 = prompt.clone(); x2[0, -1] = (x2[0, -1] + 1) % 24
+l1, _, _ = m(prompt); l2, _, _ = m(x2)
+print("마지막 토큰만 바꿨을 때 앞 7개 위치 logits diff:", (l1[:, :-1] - l2[:, :-1]).abs().max().item())
+```
+
+```bash
+python check_cache.py
+```
+
+```text
+모델        | logits max diff (캐시 vs 전체) | 생성 토큰 동일
+GPT-2       | 9.69e-08                    | True
++GQA        | 5.96e-08                    | True
++QK-Norm    | 7.45e-08                    | True
++MoE        | 1.27e-07                    | True
+마지막 토큰만 바꿨을 때 앞 7개 위치 logits diff: 0.0
+```
+
+절대 위치 임베딩을 쓰는 GPT-2 스타일, GQA, QK-Norm, MoE 모두 `1e-7` 수준 차이이고 생성 결과도 같다. 인과성 검사는 정확히 0이다. 이 검사가 없으면 캐시 구현의 위치 오프셋 실수는 눈으로 찾기가 매우 어렵다.
+
+## 10. 학습시켜 보기
+
+이제 학습한다. `train` 함수는 AdamW, 20 step warmup 뒤 cosine 감쇠, gradient clipping 1.0이다. `__main__`에서는 사다리의 처음(GPT-2 스타일)과 5단계(Qwen3 스타일)를 400 step 학습하고, 샘플을 뽑아 캐시 유무의 생성 결과도 다시 비교한다.
+
+```python title="train.py"
+import math
+import time
+from dataclasses import replace
+
+import torch
+from data import make_corpus, CharData
+from model import LM, ladder, generate
+
+
+def train(cfg, data, steps=400, bs=32, lr=3e-3, seed=0, verbose=False):
+    torch.manual_seed(seed)
+    gen = torch.Generator().manual_seed(seed)
+    model = LM(replace(cfg, vocab=data.vocab))
+    opt = torch.optim.AdamW(model.parameters(), lr=lr, betas=(0.9, 0.95), weight_decay=0.01)
+    for step in range(steps):
+        scale = min(1.0, (step + 1) / 20) * 0.5 * (1 + math.cos(math.pi * step / steps))
+        for g in opt.param_groups:
+            g["lr"] = lr * scale                       # warmup 20 step + cosine decay
+        x, y = data.batch("train", bs, gen)
+        _, loss, _ = model(x, y)
+        opt.zero_grad()
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        opt.step()
+        if verbose and step in (0, steps // 4, steps // 2, steps - 1):
+            print(f"    step {step + 1:4d}  train loss {loss.item():.3f}")
+    model.eval()
+    vgen = torch.Generator().manual_seed(123)
+    with torch.no_grad():
+        val = sum(model(*data.batch("val", 64, vgen))[1].item() for _ in range(20)) / 20
+    return model, val
+
+
+if __name__ == "__main__":
+    text = make_corpus()
+    data = CharData(text, ctx=64)
+    print(f"말뭉치 {len(text):,}자, 어휘 {data.vocab}개, train {len(data.train):,} / val {len(data.val):,}")
+    print("랜덤 추측 loss = ln(vocab) =", round(math.log(data.vocab), 3))
+    floor = math.log(6 * 5 * 5 * 5) / (len(text) / 3000)   # 문장당 선택지의 엔트로피 / 평균 문장 길이
+    print("이 말뭉치의 이론적 loss 하한 ≈", round(floor, 3))
+    prompt = data.encode("the cat ")
+    for name, cfg in [ladder()[0], ladder()[5]]:        # GPT-2 스타일, Qwen3 스타일
+        print(f"[{name}]")
+        t = time.time()
+        model, val = train(cfg, data, verbose=True)
+        print(f"  val loss {val:.3f}  ({time.time() - t:.1f}s)")
+        a = generate(model, prompt, 56, use_cache=False)
+        b = generate(model, prompt, 56, use_cache=True)
+        print("  캐시 유무 생성 결과 동일:", bool((a == b).all()))
+        print("  샘플:", repr(data.decode(b[0].tolist())))
+```
+
+```bash
+python train.py
+```
+
+```text
+말뭉치 105,173자, 어휘 24개, train 94,655 / val 10,518
+랜덤 추측 loss = ln(vocab) = 3.178
+이 말뭉치의 이론적 loss 하한 ≈ 0.189
+[GPT-2]
+    step    1  train loss 3.197
+    step  101  train loss 1.051
+    step  201  train loss 0.342
+    step  400  train loss 0.240
+  val loss 0.235  (3.3s)
+  캐시 유무 생성 결과 동일: True
+  샘플: 'the cat finds the moon at night.\nthe robot follows the river at '
+[+QK-Norm]
+    step    1  train loss 3.231
+    step  101  train loss 0.312
+    step  201  train loss 0.246
+    step  400  train loss 0.220
+  val loss 0.221  (3.3s)
+  캐시 유무 생성 결과 동일: True
+  샘플: 'the cat follows the river again.\nthe robot follows the moon at n'
+```
+
+- 랜덤 추측의 loss는 $\ln 24 = 3.178$이다. 말뭉치를 만든 방식(주어 6 × 동사 5 × 목적어 5 × 부사 5 가지 선택)에서 계산한 이론적 하한은 약 0.189다.
+- 400 step이면 두 모델 모두 하한에 근접한다(val 0.235와 0.221). 둘 다 문법에 맞는 문장을 생성한다. 이 정도로 쉬운 과제에서는 **수렴 후의 품질 차이는 거의 보이지 않는다**.
+- 학습된 모델에서도 캐시를 쓴 생성과 안 쓴 생성이 같다. (소요 시간은 CPU에 따라 다르다.)
+
+따라서 다음 절의 사다리 실험은 학습을 **일부러 150 step으로 줄여서** 본다. 부품 교체의 효과를 "얼마나 빨리 배우는가"로 보려는 것이다.
+
+## 11. 부품을 하나씩 바꾼 사다리 실험
+
+일곱 단계를 각각 150 step, 시드 3개로 학습해 val loss의 평균과 표준편차를 낸다.
+
+```python title="run_ladder.py"
+import statistics as st
+from data import make_corpus, CharData
+from model import ladder, n_params
+from train import train
+
+data = CharData(make_corpus(), ctx=64)
+print("단계       | 총 파라미터 | 토큰당 활성 | val loss (3 seed 평균 ± 표준편차)")
+for name, cfg in ladder():
+    vals = []
+    for seed in range(3):
+        model, val = train(cfg, data, steps=150, seed=seed)
+        vals.append(val)
+    total, active = n_params(model)
+    print(f"{name:9s}  | {total:9,d}  | {active:9,d}  | {st.mean(vals):.3f} ± {st.stdev(vals):.3f}")
+```
+
+```bash
+python run_ladder.py
+```
+
+```text
+단계       | 총 파라미터 | 토큰당 활성 | val loss (3 seed 평균 ± 표준편차)
+GPT-2      |   105,728  |   105,728  | 1.021 ± 0.020
++RMSNorm   |   105,408  |   105,408  | 1.029 ± 0.019
++RoPE      |   101,312  |   101,312  | 0.462 ± 0.041
++SwiGLU    |    99,136  |    99,136  | 0.361 ± 0.028
++GQA       |    90,944  |    90,944  | 0.392 ± 0.007
++QK-Norm   |    91,008  |    91,008  | 0.294 ± 0.001
++MoE       |   125,312  |    76,160  | 0.322 ± 0.019
+```
+
+숫자를 읽을 때 주의할 점부터 정리한다. 아래는 **장난감 말뭉치에서 150 step 학습한 결과**이고, 시드는 3개뿐이다. 실제 모델의 품질 순위로 읽으면 안 된다. 그래도 몇 가지는 읽을 만하다.
+
+- **RMSNorm은 사실상 중립이다.** 1.021 → 1.029로, 표준편차(약 0.02) 안쪽의 차이다. 2절에서 말한 대로 계산을 줄이려는 부품이라는 설명과 맞는다.
+- **RoPE가 가장 큰 변화**를 만들었다. 1.029 → 0.462다. 이 말뭉치는 "바로 앞 몇 글자"가 다음 글자를 결정하는 구조라서, 상대 거리를 바로 쓰는 RoPE가 학습된 절대 위치 임베딩보다 훨씬 빨리 배운다. 짧은 학습에서의 효과는 과장돼 있을 가능성이 크다.
+- **SwiGLU**는 0.462 → 0.361로 좋아졌다. 표준편차(0.04, 0.03)를 감안하면 방향은 맞지만 크기는 조심해서 봐야 한다.
+- **GQA**는 0.361 → 0.392로 조금 나빠졌다. K/V 투영을 줄였으니 용량이 줄어든 만큼의 대가로 읽을 수 있다. 다만 차이(0.03)가 앞 단계의 표준편차(0.03)와 비슷한 크기라 확정적이지 않다. 이 단계의 이득은 val loss가 아니라 **캐시 크기**(5절)에서 나온다.
+- **QK-Norm**은 0.392 → 0.294로 좋아졌고 표준편차도 0.001로 매우 작다. 짧은 학습에서 안정적으로 빨리 배운다는 신호다. 6절의 설명과 일치하지만 이 규모의 실험이 "큰 모델에서도 그렇다"를 보장하지는 않는다.
+- **MoE**는 0.294 → 0.322다. 총 파라미터는 늘었지만 150 step 안에서는 아직 라우터와 expert가 분화하지 못했고, 부하 균형 손실도 없다. 토큰당 활성 파라미터는 91,008개에서 76,160개로 줄었다는 점도 함께 봐야 한다.
+
+<Callout type="tip">
+직접 해 볼 만한 실험이다. `run_ladder.py`의 `steps=150`을 400으로 바꾸면 단계 간 차이가 이론적 하한(0.189) 근처에서 거의 사라지는 것을 볼 수 있다. 어떤 부품이 "더 좋다"가 아니라 "더 빨리 배운다", "더 싸다", "더 안정적이다" 중 무엇을 사는지 구분하는 연습이 된다.
+</Callout>
+
+## 12. 진짜 크기로 키워 보기
+
+같은 코드가 실제 모델의 구조를 담고 있는지 파라미터 수로 확인해 보자. Qwen3-0.6B와 Qwen3-30B-A3B의 공개 `config.json` 값을 `Cfg`에 넣고, `meta` 장치에서 모델을 만든다. meta 장치는 메모리를 할당하지 않고 모양만 계산하므로 노트북에서도 30B 모델의 파라미터를 셀 수 있다.
+
+먼저 사다리의 `+QK-Norm` 설정에서 Qwen3처럼 `head_dim`을 `d / n_heads`와 **분리**해도 동작하는지 본다. Qwen3는 hidden 1024에 head 16개이지만 head_dim이 128이라, query 투영의 출력이 1024가 아니라 2048이다.
+
+```python title="check_qwen3.py"
+import torch
+from dataclasses import replace
+from model import LM, ladder, n_params
+
+torch.manual_seed(0)
+c = dict(ladder())["+QK-Norm"]
+# Qwen3처럼 head_dim을 d / n_heads와 분리한다 (d=64, 4 heads, head_dim=32)
+qwen = replace(c, head_dim=32, rope_theta=1_000_000.0)
+m = LM(qwen)
+logits, _, _ = m(torch.randint(0, qwen.vocab, (2, 10)))
+a = m.blocks[0].attn
+print("logits shape:", tuple(logits.shape), "| params:", n_params(m)[0])
+print("wq (out, in):", tuple(a.wq.weight.shape), "| wk:", tuple(a.wk.weight.shape), "| wo:", tuple(a.wo.weight.shape))
+```
+
+```bash
+python check_qwen3.py
+```
+
+```text
+logits shape: (2, 10, 24) | params: 115648
+wq (out, in): (128, 64) | wk: (64, 64) | wo: (64, 128)
+```
+
+`wq`는 `(128, 64)`(입력 64, 출력 4 heads × 32), `wo`는 `(64, 128)`로, hidden 크기와 어텐션 내부 크기가 서로 독립이다. 이제 진짜 설정을 넣는다.
+
+```python title="scale_up.py"
+import torch
+from model import Cfg, LM, n_params
+
+# 진짜 크기의 설정을 meta 장치에 올린다: 메모리를 할당하지 않고 파라미터 수만 센다
+qwen3_0_6b = Cfg(vocab=151936, ctx=4096, d=1024, n_layers=28, n_heads=16, n_kv_heads=8,
+                 head_dim=128, ffn_hidden=3072, norm="rmsnorm", pos="rope", act="swiglu",
+                 qk_norm=True, bias=False, rope_theta=1_000_000.0)
+qwen3_30b_a3b = Cfg(vocab=151936, ctx=4096, d=2048, n_layers=48, n_heads=32, n_kv_heads=4,
+                    head_dim=128, norm="rmsnorm", pos="rope", act="swiglu", qk_norm=True,
+                    bias=False, rope_theta=1_000_000.0, n_experts=128, top_k=8, moe_hidden=768)
+
+for name, cfg in [("Qwen3-0.6B", qwen3_0_6b), ("Qwen3-30B-A3B", qwen3_30b_a3b)]:
+    with torch.device("meta"):
+        total, active = n_params(LM(cfg))
+    print(f"{name:14s} 총 {total / 1e9:.2f}B | 토큰당 활성 {active / 1e9:.2f}B")
+```
+
+```bash
+python scale_up.py
+```
+
+```text
+Qwen3-0.6B     총 0.60B | 토큰당 활성 0.60B
+Qwen3-30B-A3B  총 30.22B | 토큰당 활성 3.04B
+```
+
+- Qwen3-0.6B는 0.60B다. 모델 이름과 맞는다.
+- Qwen3-30B-A3B는 우리 쪽이 총 30.22B, 토큰당 활성 3.04B다. 이 모델은 출력 헤드를 임베딩과 묶지 않는다(`tie_word_embeddings: false`). 우리 모델은 항상 묶으므로, 어휘 151,936 × hidden 2,048 = 약 0.31B를 더하면 총 30.53B, 활성 3.35B가 된다. 모델 카드의 "30.5B total, 3.3B activated"와 일치한다.
+
+<Callout type="warning">
+이 절이 확인한 것은 **파라미터 수가 공개 수치와 맞는다**는 점까지다. 공개 가중치를 이 코드에 불러와 Hugging Face 구현과 출력이 같은지는 확인하지 않았다. 그 검증은 과제로 남긴다.
+</Callout>
+
+## 13. 한 장 요약
+
+| 부품 | GPT-2 | Llama 3 | Qwen3 | 코드에서의 스위치 |
+|---|---|---|---|---|
+| 정규화 | LayerNorm | RMSNorm | RMSNorm (eps 1e-6) | `norm` |
+| 위치 | 학습된 절대 위치 | RoPE (base 500,000) | RoPE (base 1,000,000) | `pos`, `rope_theta` |
+| FFN | GELU MLP | SwiGLU | SwiGLU | `act` |
+| 어텐션 | MHA | GQA | GQA + QK-Norm | `n_kv_heads`, `qk_norm` |
+| bias | 있음 | 없음 | 없음 | `bias` |
+| head 차원 | d / heads | d / heads | 분리 (0.6B는 128) | `head_dim` |
+| FFN 대형판 | 없음 | 없음 | MoE (128 expert 중 8개) | `n_experts`, `top_k` |
+
+모델을 읽는다는 것은 결국 이 `Cfg` 한 장을 채우는 일이다. 1주차의 체크리스트 6개 질문이 `Cfg`의 필드와 거의 일대일로 대응한다는 점이 이 글의 핵심이다.
+
+## 14. 다음 단계에 대한 예고
+
+이번 글에서 숫자는 전부 작은 모델의 파라미터 수와 loss였다. **속도와 메모리는 재지 않았다.** 8주차(마지막 주)는 같은 부품들을 실제로 재 본다.
+
+- 부품별 forward 속도와 메모리
+- 컨텍스트 길이에 따른 KV cache 실측과 2주차 계산식의 대조
+- [5주차](/blog/2026-12-15-llm-architecture-anatomy-5-hybrid/), [6주차](/blog/2026-12-15-llm-architecture-anatomy-6-misc-parts/)에서 다룬 하이브리드, 정규화, KV 공유 같은 확장 부품을 이 구현에 얹는 방법
+
+## 7주차 과제
+
+- [ ] `ladder()`에 `n_kv_heads=1`(MQA) 단계를 하나 더 끼워 `run_ladder.py`로 val loss와 파라미터를 비교한다. 5절의 캐시 표(512 / 256 / 128 B)와 함께 보면 어디서 이득을 얻고 어디서 잃는지 보인다.
+- [ ] `run_ladder.py`의 `steps`를 150에서 400으로 바꿔 11절의 순위가 어떻게 달라지는지 본다. 시드 수도 늘려서 표준편차가 줄어드는지 확인한다.
+- [ ] `rope_theta`를 10,000과 1,000,000으로 바꿔서 학습한다. 컨텍스트 64짜리 과제에서는 차이가 거의 없을 것이다. 컨텍스트를 늘려서 [3주차](/blog/2026-12-15-llm-architecture-anatomy-3-positional-encoding/)의 설명을 직접 검증해 본다.
+- [ ] `MoE`에 load-balancing 보조 손실(예: expert별 토큰 비율과 라우터 평균 확률의 곱의 합)을 추가하고, 학습 뒤 `moe.last_idx`의 expert 부하 분포가 어떻게 변하는지 본다.
+- [ ] (심화) Hugging Face `transformers`의 `Qwen3Config`로 같은 크기의 작은 모델을 만들어, 가중치를 우리 `LM`으로 옮기고 logits가 같은지 확인한다. 12절에서 확인하지 않은 부분이다.
+
+## 참고
+
+- Sebastian Raschka, [LLMs-from-scratch](https://github.com/rasbt/LLMs-from-scratch) (ch05의 `07_gpt_to_llama`, `11_qwen3`: GPT에서 Llama, Qwen3로 바꾸는 단계별 노트북). 이 글의 코드는 구조를 참고해 새로 작성했다.
+- Sebastian Raschka, [The Big LLM Architecture Comparison](https://magazine.sebastianraschka.com/p/the-big-llm-architecture-comparison)
+- Su et al., [RoFormer: Enhanced Transformer with Rotary Position Embedding](https://arxiv.org/abs/2104.09864) (2021)
+- Zhang & Sennrich, [Root Mean Square Layer Normalization](https://arxiv.org/abs/1910.07467) (2019)
+- Shazeer, [GLU Variants Improve Transformer](https://arxiv.org/abs/2002.05202) (2020)
+- Ainslie et al., [GQA](https://arxiv.org/abs/2305.13245) (2023)
+- Qwen Team, [Qwen3 Technical Report](https://arxiv.org/abs/2505.09388) (2025) · [Qwen3-0.6B config](https://huggingface.co/Qwen/Qwen3-0.6B/blob/main/config.json) · [Qwen3-30B-A3B](https://huggingface.co/Qwen/Qwen3-30B-A3B)
+- 이전 글: [1주차 전체 지도](/blog/2026-12-10-llm-architecture-anatomy-1-map/) · [2주차 어텐션 변형](/blog/2026-12-10-llm-architecture-anatomy-2-attention-variants/) · [3주차 위치 정보](/blog/2026-12-15-llm-architecture-anatomy-3-positional-encoding/) · [4주차 MoE](/blog/2026-12-15-llm-architecture-anatomy-4-moe/)

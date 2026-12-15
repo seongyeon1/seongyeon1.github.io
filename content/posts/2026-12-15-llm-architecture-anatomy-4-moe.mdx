@@ -1,0 +1,458 @@
+---
+title: "LLM 아키텍처 해부 4주차 — MoE 라우팅, shared expert, 전체 vs 활성 파라미터"
+date: "2026-12-15T09:40:00+09:00"
+category: "concept"
+tags: ["MoE", "LLM", "routing", "inference"]
+summary: "MoE는 파라미터는 키우고 토큰당 연산은 묶어 두는 설계다. top-k 라우팅, softmax와 sigmoid 게이팅, 부하 균형(aux-loss와 aux-loss-free), shared expert, 초기 dense 레이어를 정리하고 활성 파라미터 비율을 직접 계산한다."
+series: "LLM 아키텍처 해부"
+seriesOrder: 4
+---
+
+[1주차](/blog/2026-12-10-llm-architecture-anatomy-1-map/)에서 "대형 모델은 거의 모두 MoE"라고 정리했고, [2주차](/blog/2026-12-10-llm-architecture-anatomy-2-attention-variants/)에서는 어텐션 쪽 KV cache를 줄이는 방법을 봤다. 이번 주는 블록의 나머지 절반인 **FFN**을 갈아 끼우는 MoE(Mixture of Experts)를 다룬다.
+
+이번 주 내용도 한 줄로 줄일 수 있다.
+
+```
+MoE = FFN을 N개로 복제해 두고, 토큰마다 router가 k개만 골라 쓴다
+총 파라미터는 N배, 토큰당 연산은 k배
+```
+
+그리고 이 한 줄에서 파생되는 질문이 이번 글의 목차다. 어떻게 고르는가(라우팅), 고르다 보면 쏠리는데 어떻게 막는가(부하 균형), 항상 켜 두는 전문가가 필요한가(shared expert), 모든 레이어를 MoE로 바꾸는가(초기 dense), 그래서 메모리는 얼마나 드는가.
+
+## 0. 왜 MoE인가
+
+dense 모델은 토큰 하나를 처리할 때 **모든 파라미터**를 쓴다. 70B dense면 토큰당 연산이 70B에 비례한다. 반면 MoE는 FFN을 여러 개의 작은 FFN(전문가, expert)으로 나누고, 토큰마다 일부만 계산한다.
+
+- 어텐션, 임베딩, 정규화는 dense 모델과 똑같이 모든 토큰이 통과한다.
+- FFN 자리만 `router + N개 전문가`로 바뀐다.
+- 토큰이 거치는 전문가는 k개뿐이라, **지식 용량(총 파라미터)과 토큰당 연산(활성 파라미터)을 따로 조절**할 수 있다.
+
+실제 숫자로 보면 DeepSeek V3는 총 671B, 토큰당 활성 37B다(DeepSeek-V3 논문 초록). Mixtral 8x7B는 총 47B, 활성 13B다(Mixtral 논문 초록). 이 숫자가 어디서 나오는지는 4절에서 직접 계산한다.
+
+## 1. 라우팅 기본기 top-k
+
+전문가 하나는 보통 우리가 아는 FFN(SwiGLU)이다. router는 토큰 벡터 `u`를 받아 전문가별 점수를 내는 **선형층 하나**다.
+
+```
+점수 s_i = u · e_i              (e_i는 전문가 i의 router 벡터)
+선택     = 점수가 큰 k개 전문가 (top-k)
+출력     = 선택된 전문가 출력의 가중합 (가중치는 게이트 값 g_i)
+```
+
+| 모델 | 전문가 수 | 토큰당 선택 | 출처 |
+|---|---|---|---|
+| Switch Transformer | 다수 | **top-1** | 논문: 라우팅을 단순화해 한 전문가만 선택 |
+| Mixtral 8x7B | 8 | **top-2** | 논문 초록, config의 `num_local_experts: 8`, `num_experts_per_tok: 2` |
+| Qwen3 235B-A22B | 128 | top-8 | Raschka 비교 글 |
+| DeepSeek V3 | routed 256 + shared 1 | routed top-8 | 논문, 모델 config |
+| MiniMax M4 | routed 384 + shared 1 | routed top-4 | 갤러리 카드: 4 of 384 routed plus 1 shared |
+
+1주차에서 "보통 8개 + shared 1개"라고 한 것은 DeepSeek와 Qwen3 계열 이야기이고, MiniMax M4처럼 전문가를 384개로 늘리고 4개만 고르는 설계도 있다. 전문가 수와 k는 모델마다 자유 변수다.
+
+Switch Transformer가 top-1을 택한 이유는 단순함이다. 논문은 MoE 라우팅 알고리즘을 단순화해 통신과 연산 비용을 줄였다고 말한다. 이후 모델은 대체로 k를 2 이상으로 올려 전문가 조합의 유연성을 얻는 쪽으로 갔다.
+
+## 2. 게이팅 softmax와 sigmoid
+
+router 점수를 게이트 값(가중합의 가중치)으로 바꾸는 방법이 두 갈래다.
+
+- **softmax 게이팅:** 모든 전문가 점수를 softmax로 확률화한다. 합이 1이라서 전문가들이 서로 **경쟁**한다. 한 전문가 점수가 오르면 나머지는 내려간다.
+- **sigmoid 게이팅:** 전문가마다 독립적으로 0~1 점수를 준다. 합이 1이 아니므로 선택된 k개끼리 다시 정규화한다. DeepSeek V3가 이 방식이다. 모델 config에는 `scoring_func: sigmoid`, `norm_topk_prob: true`로 적혀 있고, 논문도 선택된 점수끼리 정규화한다고 설명한다.
+
+### 직접 계산해 보기: 같은 로짓, 다른 게이트
+
+전문가 8개, top-2에서 로짓 8개를 두 방식으로 바꿔 봤다.
+
+```python title="gate.py"
+import math
+# 전문가 8개, top-2: softmax vs sigmoid 게이팅 (같은 로짓)
+z = [2.0, 1.5, 0.3, 0.0, -0.5, -1.0, -1.2, -2.0]
+sm = [math.exp(v) for v in z]; s = sum(sm); sm = [v/s for v in sm]
+sg = [1/(1+math.exp(-v)) for v in z]
+top = sorted(range(8), key=lambda i: -z[i])[:2]
+print("softmax 확률  :", [round(v,3) for v in sm], "합", round(sum(sm),3))
+print("sigmoid 점수  :", [round(v,3) for v in sg], "합", round(sum(sg),3))
+print("선택된 전문가 :", top)
+print("softmax top-2 재정규화:", [round(sm[i]/sum(sm[j] for j in top),3) for i in top])
+print("sigmoid top-2 정규화  :", [round(sg[i]/sum(sg[j] for j in top),3) for i in top])
+# bias: 선택에만 사용, 게이트값은 원래 점수 사용
+b = [-0.9,-0.9,0,0,0,0,0.8,0.8]
+adj = [sg[i]+b[i] for i in range(8)]
+top2 = sorted(range(8), key=lambda i: -adj[i])[:3]
+print("bias 적용 후 top-3 선택:", top2, "게이트값은 원래 sigmoid:", [round(sg[i],3) for i in top2])
+```
+
+실행 결과다.
+
+```
+softmax 확률  : [0.473, 0.287, 0.086, 0.064, 0.039, 0.024, 0.019, 0.009] 합 1.0
+sigmoid 점수  : [0.881, 0.818, 0.574, 0.5, 0.378, 0.269, 0.231, 0.119] 합 3.77
+선택된 전문가 : [0, 1]
+softmax top-2 재정규화: [0.622, 0.378]
+sigmoid top-2 정규화  : [0.519, 0.481]
+bias 적용 후 top-3 선택: [6, 7, 2] 게이트값은 원래 sigmoid: [0.231, 0.119, 0.574]
+```
+
+관찰할 점은 세 가지다.
+
+1. softmax 확률은 합이 1이고, sigmoid 점수는 합이 3.77이다. sigmoid에는 "전문가들의 몫을 나눠 갖는다"는 제약이 없다.
+2. 같은 top-2를 골라도 최종 가중치가 다르다. softmax는 0.622 대 0.378, sigmoid는 0.519 대 0.481이다. 점수 차이가 작아질수록 sigmoid가 두 전문가를 더 비슷하게 섞는다.
+3. 마지막 줄이 다음 절의 핵심이다. **bias를 더해 선택(top-k)을 바꿔도, 게이트 값은 원래 점수로 계산**할 수 있다. 선택과 가중치를 분리한 것이다.
+
+## 3. 부하 균형 쏠림 막기
+
+router는 학습되는 선형층이라 가만히 두면 **일부 전문가로 쏠린다.** 잘 되는 전문가가 더 많은 토큰을 받고, 더 많이 학습되고, 더 잘 되는 되먹임이 생긴다. 쏠림은 두 가지로 비용이 된다.
+
+- 전문가가 여러 GPU에 나뉘어 있으면, 인기 전문가가 있는 GPU만 바빠지고 나머지는 논다.
+- 안 쓰이는 전문가는 학습이 안 되어 파라미터가 낭비된다.
+
+### 3-1. aux-loss 방식
+
+Switch Transformer가 대표적이다. 논문의 식은 다음과 같다(수식 4).
+
+```
+loss_aux = alpha * N * sum_i ( f_i * P_i )
+f_i : 배치에서 전문가 i로 보내진 토큰 비율
+P_i : 배치에서 전문가 i에 대한 router 확률의 평균
+alpha = 1e-2 (논문이 고른 값)
+```
+
+`f_i`와 `P_i`가 모두 균등(1/N)일 때 이 값이 최소가 된다. 학습 loss에 이 항을 더해 쏠림에 벌점을 준다. 논문은 expert capacity(배치 토큰 수 / 전문가 수 x capacity factor)를 넘는 토큰은 전문가를 건너뛰고 residual 연결로만 다음 레이어에 전달된다고 설명한다. 그래서 쏠림은 곧 **토큰이 일을 못 받는 문제**이기도 하다.
+
+단점은 aux-loss의 gradient가 본래 목적(다음 토큰 예측)의 gradient와 섞인다는 점이다. alpha가 크면 균형은 좋아지지만 모델 품질을 깎을 수 있다.
+
+### 3-2. aux-loss-free 방식 DeepSeek V3
+
+DeepSeek-V3 논문은 이 문제를 이렇게 푼다(논문 설명을 요약).
+
+- 전문가마다 **bias `b_i`**를 둔다. top-k 선택 시에만 점수에 `b_i`를 더해 쓴다.
+- 게이트 값(FFN 출력에 곱하는 가중치)은 **bias가 없는 원래 점수**에서 계산한다.
+- 매 step 끝에 부하를 보고, 과부하 전문가는 `b_i`를 `gamma`만큼 내리고, 부족한 전문가는 `gamma`만큼 올린다.
+- gamma(bias update speed)는 처음 14.3T 토큰 동안 0.001, 나머지 500B 토큰은 0.0으로 적혀 있다.
+- 시퀀스 하나 안에서 극단적으로 쏠리는 것만 막으려고 아주 작은 보조 loss(alpha = 0.0001)는 남겨 둔다.
+
+핵심은 균형을 맞추는 수단이 **gradient가 아니라 bias**라서, 본래 loss의 gradient를 건드리지 않는다는 점이다. 논문은 이를 aux-loss-free 전략이라 부른다. 이 전략이 정확히 얼마나 성능을 개선했는지(논문 ablation)는 이번 글에서 직접 확인하지 못했다.
+
+DeepSeek V3는 추가로 **node-limited routing**도 쓴다. 한 토큰이 최대 4개 노드로만 전문가를 보내도록 제한해 통신 비용을 묶는다(논문 설정). 모델 config에서도 `n_group: 8`, `topk_group: 4`로 이 구조를 볼 수 있다.
+
+### 직접 해 보기: 쏠림과 두 가지 처방
+
+아래 코드는 장난감 router다. 전문가 8개, top-2, 토큰 2,048개. 토큰들이 공통 성분(`mu`)을 가져서 일부 전문가가 유리하도록 만들었다. 순수 파이썬이라 numpy 없이 돌아간다.
+
+- 1) 아무 제어 없음
+- 2) aux-loss를 gradient descent로 router 가중치에 적용(300 step)
+- 3) 가중치는 그대로 두고 선택용 bias만 +-gamma로 조정(300 step)
+
+```python title="toy_router.py"
+import math, random
+
+E, K, D, T = 8, 2, 8, 2048          # 전문가 수, top-k, 차원, 배치 토큰 수
+random.seed(0)
+
+def make_batch(mu):
+    # 토큰들이 공통 성분(mu)을 갖는다 -> 특정 전문가로 쏠리기 쉬운 현실적 상황
+    return [[mu[j] + random.gauss(0, 1) for j in range(D)] for _ in range(T)]
+
+mu = [random.gauss(0, 1.0) for _ in range(D)]
+W = [[random.gauss(0, 0.5) for _ in range(E)] for _ in range(D)]   # 라우터 가중치 (D x E)
+
+def logits(x, W, bias=None):
+    out = [sum(x[j] * W[j][i] for j in range(D)) for i in range(E)]
+    return out
+
+def softmax(v):
+    m = max(v); e = [math.exp(a - m) for a in v]; s = sum(e)
+    return [a / s for a in e]
+
+def topk_idx(scores, k):
+    return sorted(range(len(scores)), key=lambda i: -scores[i])[:k]
+
+def load(X, W, bias):
+    cnt = [0] * E
+    for x in X:
+        z = logits(x, W)
+        sel = topk_idx([z[i] + bias[i] for i in range(E)], K)   # 선택에만 bias 사용
+        for i in sel: cnt[i] += 1
+    return [c / (T * K) for c in cnt]       # 전문가별 부하 비율 (이상적: 1/E = 0.125)
+
+def report(name, f, cap=1.25):
+    ideal = 1 / E
+    over = sum(max(0.0, fi - cap * ideal) for fi in f)   # capacity factor 초과분 = 드롭될 토큰 비율(근사)
+    print(f"{name:<22} max/mean={max(f)/ideal:4.2f}  min/mean={min(f)/ideal:4.2f}  "
+          f"drop@cap1.25={over/sum(f)*100:4.1f}%")
+    print("   load:", " ".join(f"{fi:.3f}" for fi in f))
+
+X = make_batch(mu)
+zero = [0.0] * E
+report("1) 처음 (제어 없음)", load(X, W, zero), 1.25)
+
+# 2) aux-loss: loss = alpha * E * sum_i f_i * P_i  (Switch Transformer 식, f는 상수 취급)
+import copy
+Wa = copy.deepcopy(W)
+alpha, lr = 1.0, 0.5
+for step in range(300):
+    Xb = make_batch(mu)
+    f = load(Xb, Wa, zero)
+    grad = [[0.0] * E for _ in range(D)]
+    for x in Xb:
+        p = softmax(logits(x, Wa))
+        # dL/dz_k = alpha*E/T * sum_i f_i * p_i * (delta_ik - p_k)
+        s = sum(f[i] * p[i] for i in range(E))
+        for k in range(E):
+            g = alpha * E / T * p[k] * (f[k] - s)
+            for j in range(D): grad[j][k] += g * x[j]
+    for j in range(D):
+        for k in range(E): Wa[j][k] -= lr * grad[j][k]
+report("2) aux-loss 300 step", load(X, Wa, zero))
+
+# 3) aux-loss-free: 선택용 bias만 부하에 따라 +-gamma (DeepSeek-V3 방식)
+gamma = 0.01
+bias = [0.0] * E
+for step in range(300):
+    Xb = make_batch(mu)
+    f = load(Xb, W, bias)
+    for i in range(E):
+        bias[i] += gamma if f[i] < 1 / E else -gamma
+report("3) bias 조정 300 step", load(X, W, bias))
+print("   bias:", " ".join(f"{b:+.2f}" for b in bias))
+```
+
+실제 출력이다.
+
+```
+1) 처음 (제어 없음)          max/mean=2.49  min/mean=0.06  drop@cap1.25=27.0%
+   load: 0.008 0.312 0.112 0.271 0.124 0.048 0.106 0.020
+2) aux-loss 300 step   max/mean=1.05  min/mean=0.95  drop@cap1.25= 0.0%
+   load: 0.122 0.124 0.122 0.132 0.129 0.125 0.128 0.119
+3) bias 조정 300 step    max/mean=1.05  min/mean=0.97  drop@cap1.25= 0.0%
+   load: 0.124 0.121 0.123 0.125 0.132 0.124 0.124 0.128
+   bias: +2.08 -2.14 -0.14 -1.60 -0.52 +0.62 -0.02 +0.90
+```
+
+이상적인 부하는 전문가마다 0.125(=1/8)다. 처음에는 전문가 1번이 31.2%, 7번이 2.0%를 받아서 최대/평균이 2.49배다. capacity factor 1.25를 가정하면 약 27%의 배정이 용량을 넘는다(초과분 합을 근사한 값이다). aux-loss와 bias 조정은 둘 다 최대/평균을 1.05배 부근까지 내렸다.
+
+<Callout type="warning">
+이 장난감 실험이 보여 주는 것은 "두 방법 모두 쏠림을 줄일 수 있다"까지다. 여기에는 **본래 학습 loss가 없다.** 그래서 균형을 맞추는 데 아무 대가가 없고, aux-loss가 모델 품질을 깎는지, bias 방식이 품질을 지키는지는 이 코드로 판정할 수 없다. 그 비교는 DeepSeek-V3 논문 쪽 주장이며, 이 글에서 재현한 것이 아니다.
+</Callout>
+
+bias가 어떻게 변했는지도 눈여겨볼 만하다. 마지막 줄의 bias는 전문가 0번이 +2.08, 1번이 -2.14다. 부하가 부족하던 전문가는 bias가 올랐고, 인기 전문가는 내려갔다. router 가중치 W는 건드리지 않았는데도 선택이 바뀐 것이다.
+
+## 4. 전체 파라미터 vs 활성 파라미터
+
+MoE 모델의 이름에 붙는 숫자 두 개를 구분해야 한다.
+
+- **전체(total) 파라미터:** 디스크와 GPU 메모리에 올려야 하는 양
+- **활성(active) 파라미터:** 토큰 하나가 실제로 계산에 쓰는 양. 토큰당 연산량을 결정한다.
+
+| 모델 | 전체 | 활성 | 활성 비율 | 출처 |
+|---|---|---|---|---|
+| Mixtral 8x7B | 47B | 13B | 27.7% | 논문 초록 |
+| Qwen3 235B-A22B | 235B | 22B | 9.4% | Raschka |
+| Llama 4 Maverick | 400B | 17B | 4.3% | Raschka |
+| DeepSeek V3 | 671B | 37B | 5.5% | 논문 초록 |
+| Mistral Large 4 | 1T | 52B | 5.2% | 갤러리 카드 |
+| MiniMax M4 | 2.74T | 66B | 2.4% | 갤러리 카드 |
+
+비율은 `활성 / 전체`를 직접 나눈 값이다. 전문가를 잘게 쪼개고 개수를 늘릴수록(Mixtral 8개에서 DeepSeek 256개, MiniMax 384개) 활성 비율이 내려가는 경향이 보인다.
+
+### 직접 계산해 보기: 활성 파라미터는 어디서 나오나
+
+DeepSeek V3의 `config.json` 값(hidden 7,168, 레이어 61, 초기 dense 3, dense FFN 중간 차원 18,432, 전문가 중간 차원 2,048, routed 256, shared 1, 토큰당 routed 8)으로 계산했다. SwiGLU FFN은 행렬이 3개(gate, up, down)라 파라미터는 `3 x hidden x 중간차원`이다.
+
+```python title="params.py"
+# DeepSeek-V3 (config.json 값)
+H, L, DENSE, FF_DENSE, FF_E = 7168, 61, 3, 18432, 2048
+NR, NS, K = 256, 1, 8
+vocab = 129280
+expert = 3 * H * FF_E                      # SwiGLU: gate/up/down 3개 행렬
+dense_ffn = 3 * H * FF_DENSE
+moe_layers = L - DENSE
+router = H * NR
+print(f"expert 1개          : {expert/1e6:7.2f} M")
+print(f"dense FFN 1개       : {dense_ffn/1e6:7.2f} M")
+routed_total = moe_layers * NR * expert
+shared_total = moe_layers * NS * expert
+dense_total  = DENSE * dense_ffn
+router_total = moe_layers * router
+print(f"routed 전문가 전체  : {routed_total/1e9:7.2f} B")
+print(f"shared 전문가 전체  : {shared_total/1e9:7.2f} B")
+print(f"초기 dense FFN 전체 : {dense_total/1e9:7.2f} B")
+print(f"router 전체         : {router_total/1e9:7.3f} B")
+ffn_total = routed_total + shared_total + dense_total + router_total
+print(f"FFN 계열 합계       : {ffn_total/1e9:7.2f} B  (공개 총 671B의 {ffn_total/671e9*100:.1f}%)")
+rest = 671e9 - ffn_total
+print(f"나머지(어텐션·임베딩·MTP 등, 역산): {rest/1e9:6.2f} B")
+active_ffn = moe_layers * (K + NS) * expert + dense_total + router_total
+print(f"토큰당 활성 FFN     : {active_ffn/1e9:7.2f} B")
+print(f"활성 = 활성FFN + 나머지 = {(active_ffn+rest)/1e9:6.2f} B  (공개 37B)")
+print(f"활성 비율           : {37/671*100:.2f}%   routed 전문가 중 활성 비율 {K/NR*100:.2f}%")
+print()
+# Mixtral 8x7B (config.json 값)
+H, L, FF, E, K = 4096, 32, 14336, 8, 2
+nh, nkv, hd, V = 32, 8, 128, 32000
+exp = 3 * H * FF
+attn = L * (H*nh*hd + 2*H*nkv*hd + nh*hd*H)
+emb = 2 * V * H
+router = L * H * E
+tot = L*E*exp + attn + emb + router
+act = L*K*exp + attn + emb + router
+print(f"Mixtral expert 1개 {exp/1e6:.1f} M, attention {attn/1e9:.2f} B, 임베딩+헤드 {emb/1e9:.2f} B")
+print(f"Mixtral 총 {tot/1e9:.2f} B (공개 47B), 활성 {act/1e9:.2f} B (공개 13B), 비율 {act/tot*100:.1f}%")
+print()
+# 다른 모델: 갤러리 / Raschka 수치로 활성 비율
+for n, t, a in [("DeepSeek V3",671,37),("Llama 4 Maverick",400,17),("Qwen3 235B-A22B",235,22),
+                ("Mistral Large 4",1000,52),("MiniMax M4",2740,66),("Mixtral 8x7B",47,13)]:
+    print(f"{n:<18} {a:>3}B/{t:>4}B = {a/t*100:5.2f}%")
+print()
+# 메모리 vs 연산: 토큰당 FLOPs ~ 2*활성, 가중치 메모리 ~ 총 파라미터
+for n, t, a in [("DeepSeek V3",671,37),("Qwen3 235B-A22B",235,22),("dense 70B(가상 비교)",70,70)]:
+    print(f"{n:<22} 가중치 bf16 {t*2:>5} GB / fp8 {t:>4} GB | 토큰당 연산 2*활성 = {2*a:>3} GFLOP")
+```
+
+실행 결과다.
+
+```
+expert 1개          :   44.04 M
+dense FFN 1개       :  396.36 M
+routed 전문가 전체  :  653.91 B
+shared 전문가 전체  :    2.55 B
+초기 dense FFN 전체 :    1.19 B
+router 전체         :   0.106 B
+FFN 계열 합계       :  657.76 B  (공개 총 671B의 98.0%)
+나머지(어텐션·임베딩·MTP 등, 역산):  13.24 B
+토큰당 활성 FFN     :   24.28 B
+활성 = 활성FFN + 나머지 =  37.53 B  (공개 37B)
+활성 비율           : 5.51%   routed 전문가 중 활성 비율 3.12%
+
+Mixtral expert 1개 176.2 M, attention 1.34 B, 임베딩+헤드 0.26 B
+Mixtral 총 46.70 B (공개 47B), 활성 12.88 B (공개 13B), 비율 27.6%
+
+DeepSeek V3         37B/ 671B =  5.51%
+Llama 4 Maverick    17B/ 400B =  4.25%
+Qwen3 235B-A22B     22B/ 235B =  9.36%
+Mistral Large 4     52B/1000B =  5.20%
+MiniMax M4          66B/2740B =  2.41%
+Mixtral 8x7B        13B/  47B = 27.66%
+
+DeepSeek V3            가중치 bf16  1342 GB / fp8  671 GB | 토큰당 연산 2*활성 =  74 GFLOP
+Qwen3 235B-A22B        가중치 bf16   470 GB / fp8  235 GB | 토큰당 연산 2*활성 =  44 GFLOP
+dense 70B(가상 비교)       가중치 bf16   140 GB / fp8   70 GB | 토큰당 연산 2*활성 = 140 GFLOP
+```
+
+읽는 법은 이렇다.
+
+1. 전문가 하나는 44.04M이다. routed 전문가 전체가 653.9B로, **총 파라미터의 약 97%가 routed 전문가**다.
+2. 토큰당 활성 FFN은 `(routed 8 + shared 1) x 58개 MoE 레이어 x 44.04M`에 초기 dense와 router를 더한 24.28B다.
+3. FFN 외 나머지(어텐션, 임베딩, MTP 등)는 공개된 총 671B에서 FFN 합계를 빼서 **역산**한 13.24B다. 이 값은 어텐션 구조를 직접 세어서 얻은 것이 아니다.
+4. 활성 = 24.28B + 13.24B = 37.53B로, 논문의 37B와 반올림 오차 안에서 맞는다. 다만 3번이 역산이라, 이 일치는 "전체 671B와 활성 37B가 서로 모순이 없다"는 확인이지 독립 검증은 아니다.
+
+같은 방식으로 Mixtral은 어텐션과 임베딩까지 직접 세어 봤다. 총 46.70B(공개 47B), 활성 12.88B(공개 13B)로 공개 수치와 맞는다. Mixtral은 전문가가 8개뿐이라 활성 비율이 27.6%로 높다.
+
+## 5. Shared expert 항상 켜 두는 전문가
+
+router가 고르는 전문가(routed)와 별개로, **모든 토큰이 무조건 통과하는 전문가**를 두는 설계가 shared expert다.
+
+```
+출력 = 입력(residual) + shared 전문가 출력 합 + 게이트 가중 routed 전문가 출력 합
+```
+
+이 구조는 DeepSeekMoE 논문(2401.06066)의 아이디어다. 논문은 두 가지를 제안한다.
+
+- **fine-grained expert segmentation:** 전문가를 m개로 더 잘게 쪼개고 활성 개수도 m배로 늘려서, 연산량은 그대로 두고 **전문가 조합의 가짓수**를 늘린다.
+- **shared expert isolation:** 일부 전문가를 공통 지식 담당으로 분리해서 routed 전문가끼리의 중복을 줄인다.
+
+Raschka는 이를 이렇게 풀어 쓴다. 공통적이고 반복되는 패턴을 여러 routed 전문가가 각자 학습하지 않아도 되므로, routed 전문가는 더 특화된 패턴에 쓸 여유가 생긴다는 것이다. 이 이점은 DeepSpeedMoE 논문에서 먼저 관찰됐다고 소개한다.
+
+그런데 모든 모델이 쓰는 것은 아니다.
+
+| 모델 | shared expert |
+|---|---|
+| DeepSeek V3 | 1개 |
+| DeepSeekMoE 16B | 2개 (routed 64개 중 6개 활성) |
+| Qwen2.5-MoE | 있음 |
+| **Qwen3 235B-A22B** | **없음** |
+
+Qwen3는 이전 세대에서 쓰던 shared expert를 뺐다. Raschka가 인용한 Qwen 개발자의 답은 "그 시점에는 shared expert의 개선이 충분히 크다고 보지 못했고, shared expert 때문에 생기는 추론 최적화 문제를 걱정했다"는 취지다. 즉 효과가 확실하지 않은데 구현이 복잡해진다는 판단이다. 같은 질문에 DeepSeek는 "있는 편이 낫다", Qwen3는 "없어도 된다"로 갈렸다. 2026년 갤러리의 대형 모델 카드 다수는 shared expert 1개를 두고 있다.
+
+## 6. 초기 dense 레이어
+
+DeepSeek V3는 61개 레이어 전부가 MoE가 아니다. config의 `first_k_dense_replace: 3`이 말하듯, **앞 3개 레이어는 일반 dense FFN**이고 나머지 58개가 MoE다. 논문도 처음 3개 레이어는 표준 FFN이라고 적는다. DeepSeekMoE 16B(28레이어)도 첫 레이어가 dense다.
+
+왜 앞쪽만 dense인가에 대한 논문의 직접적 설명은 이번 글에서 확인하지 못했다. 흔히 거론되는 해석은 두 가지인데 어디까지나 추정이다.
+
+- 초반 레이어는 토큰의 표면적 정보를 다루고 아직 "전문가를 가를 만큼 분화된" 표현이 아니라서, router가 안정적으로 학습되기 어렵다.
+- 초반에 쏠림이 크면 이후 레이어 전체의 부하에 영향을 준다.
+
+이 구조는 다른 모델에도 있다. 갤러리의 Amazon Ergo 카드는 64개 디코더 블록 중 첫 블록이 dense FFN이라고 쓴다. 한편 Llama 4 Maverick은 "모든 블록이 MoE"가 아니라 **dense와 MoE를 번갈아** 쓴다(Raschka). 초기 dense 몇 개, 번갈아 배치, 전부 MoE까지, 어느 비율이 맞는지는 모델 설계자가 고르는 하이퍼파라미터다.
+
+계산 쪽 비용은 미미하다. 위 계산에서 초기 dense FFN 3개는 1.19B로 전체의 0.2%도 안 된다. 그래서 초기 dense는 "용량을 위한 것"이 아니라 **안정성이나 라우팅 품질을 위한 설계 선택**으로 읽는 편이 맞다.
+
+## 7. 메모리 vs 연산 트레이드오프
+
+MoE의 약속은 "연산은 활성 파라미터만큼만"이다. 하지만 **메모리는 전체 파라미터만큼** 든다.
+
+| 모델 | 가중치 bf16(2B/param) | 가중치 1B/param | 토큰당 연산(2 x 활성, 근사) |
+|---|---|---|---|
+| DeepSeek V3 (671B, 활성 37B) | 1,342 GB | 671 GB | 74 GFLOP |
+| Qwen3 235B-A22B | 470 GB | 235 GB | 44 GFLOP |
+| dense 70B (비교용 가정) | 140 GB | 70 GB | 140 GFLOP |
+
+위 표는 params.py 출력의 마지막 부분이다. 연산은 `토큰당 FLOPs 약 2 x 활성 파라미터`라는 흔한 근사이고, 어텐션 점수 계산과 KV cache 읽기는 포함하지 않았다. 70B dense는 설명용으로 둔 가정 모델이다.
+
+정리하면 DeepSeek V3는 dense 70B보다 **토큰당 연산은 약 절반**이지만 **메모리는 약 10배**다. 그래서 MoE는 연산 병목 상황(대량 처리)에 유리하고 메모리 비용이 문제가 되는 소규모 서빙에는 불리하다.
+
+### 직접 계산해 보기: 배치가 커지면 전문가를 다 읽는다
+
+디코딩은 보통 메모리 대역폭이 병목이라 "읽어야 하는 가중치 양"이 속도를 좌우한다. 토큰 1개짜리 요청이면 전문가 8개만 읽으면 된다. 그런데 배치가 커지면 서로 다른 토큰이 서로 다른 전문가를 고르므로 읽어야 하는 전문가가 빠르게 늘어난다. 토큰이 독립적으로, 균등하게 라우팅된다고 이상화하면 한 레이어에서 읽는 전문가 수의 기대값은 `N x (1 - (1 - k/N)^B)`다.
+
+```python title="touch.py"
+# 한 레이어에서 배치의 토큰이 서로 독립적으로 균등하게 라우팅된다고 가정(이상화)
+E, k = 256, 8
+for B in [1, 4, 16, 64, 256, 1024]:
+    touched = E * (1 - (1 - k / E) ** B)
+    print(f"batch {B:>4}: 읽어야 하는 전문가 {touched:6.1f} / {E}  ({touched/E*100:5.1f}%)")
+```
+
+```
+batch    1: 읽어야 하는 전문가    8.0 / 256  (  3.1%)
+batch    4: 읽어야 하는 전문가   30.5 / 256  ( 11.9%)
+batch   16: 읽어야 하는 전문가  102.0 / 256  ( 39.8%)
+batch   64: 읽어야 하는 전문가  222.4 / 256  ( 86.9%)
+batch  256: 읽어야 하는 전문가  255.9 / 256  (100.0%)
+batch 1024: 읽어야 하는 전문가  256.0 / 256  (100.0%)
+```
+
+DeepSeek V3 구성(256개 중 8개)에서 배치 64면 이미 전문가의 87%를 읽고, 256이면 사실상 전부다. 실제 라우팅은 균등하지 않아서(3절) 이 숫자와 다르게 나오지만, 방향은 분명하다. **배치가 커질수록 MoE의 "활성 파라미터만 읽는다"는 이점이 사라지고**, 전체 가중치를 읽는 비용에 가까워진다. 반대로 연산은 활성 파라미터 기준이라 배치가 클수록 dense 대비 이득이 선명하다. 이상화한 계산이라서 실제 서빙 수치는 아니다. 실측은 8주차에서 다룬다.
+
+## 8. 한 장 요약
+
+| 질문 | 선택지 | 대표 사례 |
+|---|---|---|
+| 몇 개를 고르나 | top-1 / top-2 / top-4~8 | Switch / Mixtral / MiniMax, DeepSeek, Qwen3 |
+| 게이트 값 | softmax / sigmoid + 선택 점수 정규화 | 많은 초기 MoE / DeepSeek V3 |
+| 균형 | aux-loss / bias 기반 aux-loss-free | Switch / DeepSeek V3 |
+| shared expert | 있음 / 없음 | DeepSeek V3 / Qwen3 235B |
+| 앞쪽 레이어 | dense 몇 개 / 번갈아 / 전부 MoE | DeepSeek V3 (3개) / Llama 4 / 전부 MoE |
+| 대가 | 메모리는 전체 파라미터만큼 | 모든 MoE |
+
+새 MoE 모델을 만나면 위 표의 여섯 칸을 채워 보면 구조가 읽힌다.
+
+## 9. 다음 단계에 대한 예고
+
+여기까지는 "FFN을 쪼개서 일부만 쓰기"였다. 다음 5주차는 어텐션 쪽의 또 다른 큰 흐름인 **하이브리드**다. KV cache 대신 고정 크기 상태를 쓰는 Gated DeltaNet과 Mamba 계열을 다룬다. 3주차에서 다루는 위치 정보(RoPE, partial RoPE, NoPE)도 어텐션과 함께 읽으면 좋다.
+
+## 4주차 과제
+
+- [ ] `toy_router.py`의 `alpha`, `gamma`, 쏠림 정도(`mu`의 크기)를 바꿔 보고, 균형이 맞는 데 필요한 step 수가 어떻게 달라지는지 직접 확인한다.
+- [ ] 장난감 router에 가짜 "본래 loss"(예: 특정 전문가가 특정 토큰에서 더 좋다는 목표)를 추가해서 aux-loss와 bias 방식의 차이를 직접 실험해 본다. 이번 글이 확인하지 못한 부분이다.
+- [ ] 관심 있는 MoE 모델 2개의 `config.json`에서 `n_routed_experts`, `num_experts_per_tok`, `moe_intermediate_size`, `first_k_dense_replace` 같은 값을 찾아 `params.py` 방식으로 총/활성 파라미터를 계산하고 공개 수치와 맞춰 본다.
+- [ ] [The Big LLM Architecture Comparison](https://magazine.sebastianraschka.com/p/the-big-llm-architecture-comparison)의 DeepSeek V3, Llama 4, Qwen3 섹션을 읽는다.
+
+## 참고
+
+- Sebastian Raschka, [The Big LLM Architecture Comparison](https://magazine.sebastianraschka.com/p/the-big-llm-architecture-comparison) (DeepSeek V3/R1, Llama 4, Qwen3 섹션)
+- Sebastian Raschka, [LLM Architecture Gallery](https://sebastianraschka.com/llm-architecture-gallery/) (MiniMax M4, Mistral Large 4, Amazon Ergo 카드)
+- DeepSeek-AI, [DeepSeek-V3 Technical Report](https://arxiv.org/abs/2412.19437) (2024), 모델 [config.json](https://huggingface.co/deepseek-ai/DeepSeek-V3/blob/main/config.json)
+- Dai et al., [DeepSeekMoE](https://arxiv.org/abs/2401.06066) (2024)
+- Fedus et al., [Switch Transformers](https://arxiv.org/abs/2101.03961) (2021)
+- Jiang et al., [Mixtral of Experts](https://arxiv.org/abs/2401.04088) (2024), 모델 [config.json](https://huggingface.co/mistralai/Mixtral-8x7B-v0.1/blob/main/config.json)
+- 이전 글: [1주차 전체 지도](/blog/2026-12-10-llm-architecture-anatomy-1-map/) · [2주차 어텐션 변형](/blog/2026-12-10-llm-architecture-anatomy-2-attention-variants/)
