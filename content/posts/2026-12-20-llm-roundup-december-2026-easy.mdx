@@ -1,0 +1,181 @@
+---
+title: "쉽게 읽는 12월 LLM 동향 — 풀 어텐션의 퇴장, 오픈 모델의 추격, 그리고 '사다리 걷어차기' 논쟁"
+date: "2026-12-20T00:00:00+09:00"
+category: "concept"
+tags: ["llm-trends", "open-weight", "hybrid-attention", "pretraining", "raschka", "easy-explainer"]
+summary: "Sebastian Raschka의 12월 라운드업을 처음 보는 사람도 읽을 수 있게 풀어 쓴다. 왜 모든 레이어에 풀 어텐션을 쓰는 모델이 사라졌는지, 오픈 모델은 폐쇄형을 얼마나 따라잡았는지, 사전학습은 정말 끝났는지를 비유와 숫자로 정리한다."
+---
+
+Sebastian Raschka가 지난 한 달간 짧게 올린 글들을 모아 [월간 라운드업](https://magazine.sebastianraschka.com/p/roundup-looped-transformers-qwen4)을 냈다. 짧은 메모 모음이라 맥락 없이 읽으면 어렵다. 이 글은 **AI 모델 구조를 처음 접하는 사람**도 따라올 수 있게, 핵심 다섯 가지를 쉬운 말로 풀어본다.
+
+> 이미 이 블로그에서 자세히 다룬 주제(Qwen4 실측, looped transformer)는 마지막에 링크로만 정리했다.
+
+## 먼저 알아둘 단어 5개
+
+| 단어 | 쉬운 뜻 |
+|---|---|
+| **오픈 웨이트(open-weight) 모델** | 모델 파일을 공개해서 누구나 내려받아 내 컴퓨터에서 돌릴 수 있는 모델 (Llama, Qwen, DeepSeek 등) |
+| **폐쇄형(proprietary) 모델** | 회사 서버에서만 쓸 수 있는 모델 (ChatGPT, Claude 등) |
+| **어텐션(attention)** | 모델이 문장을 읽을 때 "앞의 어떤 단어를 참고할지" 정하는 장치 |
+| **풀 어텐션(full attention)** | 앞의 **모든** 단어를 하나도 빠짐없이 참고하는 방식 |
+| **사전학습 / 사후학습** | 사전학습은 인터넷 글을 엄청나게 읽히는 단계, 사후학습은 대화·추론을 잘하게 다듬는 단계 |
+
+## 1. 10월에만 오픈 모델 10개 — "Open October"
+
+Raschka는 10월을 "Open October"라고 불렀다. 한 달 동안 주목할 만한 오픈 모델이 10개 나왔기 때문이다.
+
+- **Meta Muse Spark Open (816B):** Llama 이후 Meta가 처음 낸 대형 오픈 모델
+- **Mistral Large 4 (1T):** 프랑스 Mistral의 1조 파라미터 모델
+- **Kolibri-1 (78B):** 독일에서 나온 주목할 만한 모델
+- **Nemotron 3.5 Super VL (120B):** NVIDIA 모델. 어텐션 레이어를 단 8개만 쓰고 나머지는 Mamba-2라는 다른 방식
+- 그 밖에 Ling 3.1 Flash, MiniMax M3.1-Flash, LFM3, Dory1.0, Reflection Beam, Recursive Flint
+
+이름보다 중요한 건 공통점이다. **10개 중 대부분이 "모든 레이어에 풀 어텐션"을 쓰지 않는다.** 이게 다음 주제다.
+
+## 2. 풀 어텐션의 퇴장 — 이번 달 가장 중요한 트렌드
+
+### 비유로 이해하기
+
+책을 읽으면서 다음 문장을 쓴다고 해보자.
+
+- **풀 어텐션:** 한 문장을 쓸 때마다 책 첫 페이지부터 지금까지 **전부 다시 훑는다.** 정확하지만, 책이 두꺼워질수록 엄청나게 느려지고 기억할 것도 많아진다.
+- **Sliding window:** 최근 몇 페이지만 다시 본다.
+- **Sparse attention:** 목차와 색인을 보고 **관련 있어 보이는 페이지만** 골라 본다.
+- **Recurrent 방식 (Gated DeltaNet, Mamba 등):** 읽으면서 **요약 노트 한 장**을 계속 고쳐 쓰고, 그 노트만 본다.
+
+요즘 모델은 이런 방식들을 섞는다. 대부분의 레이어는 빠른 방식으로 처리하고, 일부 레이어만 꼼꼼하게 본다.
+
+### 숫자로 보는 변화
+
+Raschka가 자신의 [LLM 아키텍처 갤러리](https://sebastianraschka.com/llm-architecture-gallery/)에 모은 모델들을 시기별로 분류한 결과다.
+
+| 시기 | 상황 |
+|---|---|
+| 2025년 | 아직 풀 어텐션만 쓰는 모델이 많았다. 섞어 쓰는 모델이 막 늘기 시작 |
+| 2026년 상반기 | 섞어 쓰는(하이브리드) 모델이 계속 증가 |
+| **2026년 하반기** | **풀 어텐션만 쓰는 모델은 0개.** 하이브리드와 "풀 어텐션 레이어가 아예 없는 모델"이 반반 |
+
+불과 1년 반 만에, 2017년 Transformer 이후 표준이던 "모든 레이어에서 모든 단어를 본다"는 방식이 최신 모델에서 사라졌다.
+
+### 왜 이렇게 됐나
+
+이유는 하나다. **긴 글을 싸게 처리하기 위해서.**
+
+요즘 AI가 하는 일은 점점 길어진다. 수백 페이지 문서를 읽고, 대형 코드베이스 전체를 보고, 에이전트가 도구를 수십 번 호출하며 대화가 길게 쌓인다. 풀 어텐션으로는 이 비용이 감당되지 않는다.
+
+새 방식들이 아끼는 건 두 가지다.
+
+1. **계산량:** Sparse attention은 필요한 부분만 골라서 계산한다. 그래도 멀리 있는 정보를 찾아올 수는 있다.
+2. **메모리:** Recurrent 레이어는 "요약 노트"만 들고 있으니 메모리가 고정된다. 대신 요약이라서 "정확히 37페이지 3번째 줄" 같은 정밀한 검색엔 약하다. 그래서 보통 일반 어텐션 레이어와 섞어 쓴다.
+
+> 더 깊이 알고 싶다면: [LLM 아키텍처 해부 2주차 — 어텐션 변형](/blog/2026-12-10-llm-architecture-anatomy-2-attention-variants/)
+
+## 3. 사전학습은 끝났나? — "아니, 그냥 지루해졌을 뿐"
+
+2025~2026년 AI 업계의 화제는 대부분 **추론 모델과 강화학습(RLVR)** 이었다. 그래서 "사전학습은 이제 한계에 다다랐다"는 말도 돌았다.
+
+그런데 최근 OpenAI가 공개한 데이터는 **사전학습이 여전히 꾸준히 좋아지고 있다**는 걸 보여준다. Raschka의 한 줄 평은 이렇다.
+
+> 사전학습은 정체되지 않았다. 다만 지루할 뿐이다.
+
+그리고 그는 AI 모델을 만드는 세 단계의 역할을 깔끔하게 나눠 정리했다.
+
+| 단계 | 역할 | 비유 |
+|---|---|---|
+| **사전학습** | 모델에 **지식**을 넣는다 | 도서관에서 책을 엄청나게 읽기 |
+| **사후학습 (SFT, RLVR)** | 그 지식을 **꺼내 쓰게** 한다 | 시험 문제 푸는 법 연습하기 |
+| **하네스 (harness)** | 그 지식을 실제 일에 **적용**하게 한다 | 실무에서 도구와 절차를 갖추고 일하기 |
+
+눈여겨볼 점은 **하네스가 독립된 한 단계로 들어갔다는 것**이다. 하네스는 모델을 감싸는 실행 환경, 즉 도구 호출, 메모리, 작업 절차 같은 것이다. 모델 자체만큼이나 "모델을 어떻게 쓰게 하느냐"가 성능을 결정한다는 뜻이다.
+
+> 하네스에 관한 글은 [에이전트 하네스 & 메모리 시리즈](/series/)에 모아두었다.
+
+### 덤: perplexity를 쉽게
+
+OpenAI 데이터에 나오는 지표는 **log-perplexity**인데, 생각보다 단순하다.
+
+"나는 정말 ___를 좋아해" 다음에 "초콜릿"이 올 확률을 모델이 10%로 예측했다면, 이 단어의 손실(loss)은 −ln(0.1) ≈ 2.3이다. 모든 단어에 대해 이 값을 평균 낸 게 log-perplexity다. **낮을수록 다음 단어를 잘 맞힌다**는 뜻이다. 신기한 건, 이 단순한 "다음 단어 맞히기" 점수가 사후학습을 거친 뒤의 실제 체감 성능과도 여전히 잘 맞는다는 점이다.
+
+## 4. "사다리 걷어차기" 논쟁 — Anthropic vs 공개 연구
+
+### 무슨 일이 있었나
+
+Anthropic CEO Dario Amodei가 에세이 [We Must Pace the Frontier, Part 2](https://darioamodei.com/post/we-must-pace-the-frontier-part-2)에서, 모델 가중치뿐 아니라 **"알고리즘 비밀"도 보호해야 한다**고 주장했다.
+
+### Raschka의 반론
+
+Raschka는 회의적이다.
+
+- 가중치를 도난에서 지키는 건 당연하다.
+- 그런데 2017년 Transformer 논문은 그 기준이라면 "알고리즘 비밀"이었을까?
+- Anthropic 자체가 Transformer, scaling law, 각종 학습 기법 같은 **공개 연구 덕분에 존재할 수 있었다.**
+- 그렇게 혜택을 본 연구소가 이제 공유를 줄이고 남들에게도 그러라고 하면, 그건 **"올라온 사다리를 걷어차는 것"** 처럼 보인다.
+
+### 아이디어는 양방향으로 흘렀다
+
+Raschka는 중국 연구가 미국 모델에 들어간 사례도 든다.
+
+| 기술 | 출처 | 이후 |
+|---|---|---|
+| **RoPE** (위치 정보 방식) | 중국 Zhuiyi의 RoFormer | 지금 거의 모든 LLM이 사용 |
+| **GRPO** (강화학습 방식) | DeepSeekMath | DeepSeek-R1 학습에 사용 |
+| **MLA** (메모리 절약 어텐션) | DeepSeek-V2 | 미국 AMD가 Instella-MoE에 채택 |
+
+공개 연구는 한쪽이 다른 쪽에 주는 게 아니라 **서로 주고받으며** 발전해 왔다는 것이다. Raschka는 이 점을 "미국 오픈 모델은 중국 오픈 모델 없이 이만큼 좋지 않았을 것이고, 그 반대도 마찬가지"라고 표현한다.
+
+### 타이밍이 절묘했던 Amazon
+
+Dario의 글이 나온 바로 그 주, Amazon이 갑자기 **1.1조 파라미터 오픈 모델 Amazon Ergo**를 공개했다. Jeff Bezos는 이렇게 말했다.
+
+> 파인튜닝하고, 고치고, 상용 제품에 넣으세요.
+
+Ergo는 미국 오픈 모델 중 성능 1위(전체로는 중국 Kimi K3.1 Pro 바로 뒤)에 올랐다. 구조는 새롭지 않다. Sliding window, GQA처럼 **이미 검증된 부품을 잘 조합한 고전적 설계**다. Raschka는 "성능이 스스로 증명한다"고 평했다.
+
+## 5. 오픈 모델은 폐쇄형을 얼마나 따라잡았나
+
+### 측정 방법
+
+오픈 모델이 공개된 날, **같은 점수를 낸 폐쇄형 모델이 처음 나온 날**을 찾아서 그 차이를 잰다. 쉽게 말해 "오픈 모델이 몇 달 전의 폐쇄형 수준에 와 있나"다. (기준 점수: Artificial Analysis Progress Index v1)
+
+### 결과
+
+| 오픈 모델 | 폐쇄형 대비 지연 |
+|---|---|
+| Llama 3.1 405B | 71일 |
+| Kimi K3.1 Pro | 64일 (공개 당일 기준) |
+| Kimi K3 | 95일 |
+| DeepSeek-R1 | 130일 |
+| Amazon Ergo | 175일 |
+
+대략 **2~6개월** 차이다. 예를 들어 Kimi K3.1 Pro는 공개 당일 Claude Fable 5.1과 비슷한 수준이었는데, Fable 5.1은 그보다 64일 먼저 나왔다.
+
+### 숫자를 읽을 때 주의할 점
+
+- **시간이 지나면 지연은 늘어난다.** 오픈 모델은 그대로인데 폐쇄형은 계속 새로 나오기 때문이다. Kimi K3.1 Pro는 공개 당일 64일이었지만 12월 3일 기준으로는 93일, 12월 16일 기준으로는 106일이 됐다.
+- **실제 격차는 더 클 수 있다.** Anthropic, OpenAI 같은 곳은 공개하지 않은 더 강한 모델을 내부에 갖고 있을 가능성이 있다.
+
+그래도 핵심은 분명하다. **최고 수준의 AI를 쓰고 싶다면, 몇 달만 기다리면 내 컴퓨터에서 돌릴 수 있는 오픈 모델로 비슷한 수준을 쓸 수 있다.**
+
+## 한눈에 정리
+
+| 주제 | 한 줄 요약 |
+|---|---|
+| Open October | 한 달에 대형 오픈 모델 10개. 업계 속도가 빨라졌다 |
+| 풀 어텐션의 퇴장 | 2026년 하반기 최신 모델 중 "모든 레이어 풀 어텐션"은 0개. 긴 글을 싸게 처리하기 위해서 |
+| 사전학습 | 정체가 아니라 조용히 계속 발전 중. 지식(사전학습) → 활용(사후학습) → 적용(하네스) |
+| 사다리 논쟁 | 공개 연구로 큰 연구소가 공유를 줄이자는 건 모순이라는 비판 |
+| 오픈 vs 폐쇄 격차 | 2~6개월. 오픈 모델은 꾸준히 따라오고 있다 |
+
+## 이미 이 블로그에서 다룬 내용
+
+라운드업에는 아래 내용도 포함돼 있다. 자세한 설명은 각 글을 보면 된다.
+
+- **Qwen4를 DGX Spark에서 돌려보기:** 생성 속도 4.8배, n-gram 테이블을 SSD에 두면 RAM 10.9GiB 절약 → [Qwen4-35B-A3B 읽기](/blog/2026-12-05-qwen4-gated-deltanet-sparse-attention-ngram/)
+- **Looped transformer:** 같은 레이어를 여러 번 돌리면 반복 1회당 토큰마다 약 5.9ms 추가 → [Looped Transformer 읽기](/blog/2026-12-15-looped-transformers-model7-astra-inkling/)
+
+## 참고
+
+- Sebastian Raschka, [Looped Transformers, Qwen4 on the DGX Spark, and the Open-Weight Gap](https://magazine.sebastianraschka.com/p/roundup-looped-transformers-qwen4) (2026-12-19)
+- Sebastian Raschka, [How US and Chinese LLMs Build on Each Other](https://magazine.sebastianraschka.com/p/how-us-and-chinese-llms-build-on) (2026-12-12)
+- Sebastian Raschka, [How Far Behind Are Open-Weight Models?](https://sebastianraschka.com/blog/2026/how-far-behind-are-open-weight-models.html) (2026-12-03)
+- Dario Amodei, [We Must Pace the Frontier, Part 2](https://darioamodei.com/post/we-must-pace-the-frontier-part-2)
