@@ -9,6 +9,7 @@ import BackToTop from "@/components/blog/BackToTop";
 import TagBadge from "@/components/blog/TagBadge";
 import CategoryBadge from "@/components/blog/CategoryBadge";
 import SeriesNav from "@/components/blog/SeriesNav";
+import SeriesPager from "@/components/blog/SeriesPager";
 import Comments from "@/components/blog/Comments";
 
 const PostLayout = ({
@@ -84,6 +85,10 @@ const PostLayout = ({
               <TOC headings={headings} />
             </aside>
           </div>
+
+          {post.series && seriesPosts && (
+            <SeriesPager series={post.series} currentSlug={post.slug} posts={seriesPosts} />
+          )}
 
           <footer className="mt-16 border-t border-zinc-200/60 pt-8 dark:border-zinc-800/60">
             <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
