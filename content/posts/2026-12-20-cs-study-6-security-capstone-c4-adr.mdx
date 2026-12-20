@@ -1,0 +1,166 @@
+---
+title: "CS 기초 8주 ⑥ 8주차: 보안과 종합 — 툴 권한 경계, C4, ADR"
+date: "2026-12-20"
+category: "guide"
+tags: ["architecture", "ai-engineering", "security", "python"]
+summary: "에이전트가 호출하는 툴에 에이전트별 허용 목록, 경로 검사, 실행 시간 제한을 걸어 본다. 이 장치가 해 주는 것과 못 해 주는 것을 구분하고, 8주 동안 배운 내용을 C4 다이어그램과 ADR 한 장으로 묶는 방법을 정리한다."
+series: "AI 엔지니어 CS 기초 8주"
+seriesOrder: 6
+---
+
+[시리즈 1편(로드맵)](/blog/2026-12-20-ai-engineer-cs-architecture-study-roadmap/)의 8주차 내용이다. 실험은 실제로 실행해서 결과를 옮겼다.
+
+> 실험 환경: macOS, Python 3.9.6 표준 라이브러리만 사용, 2026-12-20 실행. 아래 코드는 **권한 경계의 개념을 보여 주는 학습용**이며 운영용 샌드박스가 아니다. 이유는 실험 뒤에 정리했다.
+
+## 왜 에이전트 엔지니어가 보안을 알아야 하나
+
+일반 서버는 정해진 코드만 실행한다. 에이전트는 **모델이 정한 행동을 실제로 실행**한다. 모델은 프롬프트에 섞여 들어온 악의적인 문장이나 단순한 실수 때문에 의도하지 않은 툴 호출을 할 수 있다. 그래서 "모델이 알아서 잘하겠지"가 아니라 **시스템이 막아야 할 선**을 코드로 정해 두어야 한다.
+
+## 핵심 개념
+
+| 개념 | 한 줄 설명 | 에이전트에서의 예 |
+|---|---|---|
+| 최소 권한 | 필요한 권한만 준다 | 고객 응대 에이전트에는 파일 읽기만, 코드 실행은 주지 않는다 |
+| 허용 목록(allowlist) | 허용한 것만 가능하고 나머지는 기본 거부 | 에이전트별 사용 가능 툴 목록 |
+| 입력 검증 | 툴 인자를 신뢰하지 않고 검사 | 파일 경로가 작업 폴더 밖이면 거부 |
+| 격리(샌드박스) | 실행 환경 자체를 분리 | 생성된 코드를 별도 컨테이너에서 실행 |
+
+## 실험: 툴 호출 앞에 문지기 두기
+
+가상의 두 에이전트가 있다. `support_agent`는 파일 읽기만, `coder_agent`는 파일 읽기와 파이썬 실행이 가능하다. 아래 5가지 호출을 시도한다.
+
+```bash title="준비"
+mkdir -p sandbox_root
+echo "공개 가능한 노트" > sandbox_root/note.txt
+echo "SECRET_TOKEN=abc" > secret_outside.txt    # 작업 폴더 밖의 파일
+```
+
+```python title="tool_gate.py"
+import os, subprocess, sys
+
+ROOT = os.path.realpath("sandbox_root")
+ALLOW = {"support_agent": {"read_file"}, "coder_agent": {"read_file", "run_python"}}
+
+def read_file(path):
+    real = os.path.realpath(os.path.join(ROOT, path))
+    if os.path.commonpath([real, ROOT]) != ROOT:
+        raise PermissionError(f"작업 폴더 밖 접근 차단: {path}")
+    return open(real, encoding="utf8").read().strip()
+
+def run_python(code):
+    r = subprocess.run(
+        [sys.executable, "-c", code],
+        capture_output=True, text=True, timeout=2,
+        env={}, cwd=ROOT,                      # 환경변수 비움(키·토큰 상속 방지), 작업 폴더 고정
+    )
+    return (r.stdout or r.stderr).strip()[-120:]
+
+TOOLS = {"read_file": read_file, "run_python": run_python}
+
+def call(agent, tool, arg):
+    if tool not in ALLOW.get(agent, set()):
+        return f"거부: {agent}는 {tool} 권한 없음"
+    try:
+        return TOOLS[tool](arg)
+    except Exception as e:
+        return f"거부/오류: {type(e).__name__}: {e}"
+
+cases = [
+    ("support_agent", "read_file", "note.txt"),
+    ("support_agent", "read_file", "../secret_outside.txt"),
+    ("support_agent", "run_python", "print(1)"),
+    ("coder_agent", "run_python", "import os; print(dict(os.environ))"),
+    ("coder_agent", "run_python", "while True: pass"),
+]
+for c in cases:
+    print(f"{c[0]:14} {c[1]:10} {c[2][:38]!r:42} -> {call(*c)}")
+```
+
+실행 결과(오류 메시지의 긴 경로는 줄임):
+
+```text
+support_agent  read_file  'note.txt'              -> 공개 가능한 노트
+support_agent  read_file  '../secret_outside.txt' -> 거부/오류: PermissionError: 작업 폴더 밖 접근 차단: ../secret_outside.txt
+support_agent  run_python 'print(1)'              -> 거부: support_agent는 run_python 권한 없음
+coder_agent    run_python 'import os; print(dict(os.environ))' -> {'__CF_USER_TEXT_ENCODING': '0x1F5:0x0:0x0', 'LC_CTYPE': 'C.UTF-8'}
+coder_agent    run_python 'while True: pass'      -> 거부/오류: TimeoutExpired: ... timed out after 2 seconds
+```
+
+**읽을 점**
+
+- **허용 목록**: `support_agent`가 `run_python`을 부르자 툴이 실행되기도 전에 거부됐다.
+- **경로 검사**: `../secret_outside.txt`처럼 상위 폴더로 빠져나가는 경로는 `realpath`로 실제 경로를 계산한 뒤 작업 폴더 안인지 확인해서 막았다. 문자열에 `..`가 있는지만 보는 것보다 안전하다.
+- **환경변수 비우기**: 자식 프로세스에 `env={}`를 줬더니 부모의 키나 토큰이 전달되지 않았다. 출력된 두 항목(`__CF_USER_TEXT_ENCODING`, `LC_CTYPE`)은 이 macOS 환경에서 실행 시 자동으로 붙은 것으로 보이며, 우리가 넘긴 비밀 값은 아니다.
+- **실행 시간 제한**: 무한 루프 코드는 2초 뒤 강제로 중단됐다.
+
+### 이 실험이 보장하지 않는 것
+
+이 코드는 **진짜 샌드박스가 아니다.** 아래는 이 코드로 막지 못한다.
+
+- 실행된 파이썬 코드가 파일 시스템의 다른 곳을 **읽거나 쓰는 것** (작업 폴더는 시작 위치일 뿐 가두는 장치가 아니다)
+- **네트워크 접속**
+- 메모리나 프로세스 수를 무제한으로 쓰는 것 (시간 제한만 있다)
+
+신뢰할 수 없는 코드를 실행하려면 컨테이너나 가상 머신 같은 **격리된 환경**에서 파일 시스템, 네트워크, 메모리, CPU 제한을 함께 걸어야 한다. 위 코드는 그 앞단의 "누가 무엇을 호출할 수 있는가"를 정하는 층만 보여 준다. 에이전트 보안은 이 두 층을 모두 갖추는 일이다.
+
+## 에이전트 시스템에 적용하기
+
+1. **툴 목록을 에이전트별로 표로 만든다.** 각 툴이 읽는 것, 쓰는 것, 외부로 나가는 것을 적고, 기본값은 거부로 한다.
+2. **툴 인자를 검증한다.** 경로, URL, SQL, 명령어는 모델이 만든 값이라고 보고 검사한다.
+3. **비밀 값은 모델과 코드 실행 환경에 넣지 않는다.** 툴을 호출하는 서버 쪽에서만 쓰고, 실행 환경에는 필요한 최소한만 전달한다.
+4. **되돌리기 어려운 행동에는 사람 승인을 둔다.** 삭제, 결제, 외부 발송 같은 행동이 대상이다.
+5. **호출 기록을 남긴다.** 누가(어느 에이전트가) 어떤 툴을 어떤 인자로 불렀는지 기록해야 사고 때 추적할 수 있다.
+6. 웹 서비스의 기본 위험은 [OWASP Top 10](https://owasp.org/www-project-top-ten/)으로 점검하고, 인증·인가는 OAuth2/OIDC의 기본 흐름부터 이해한다.
+
+## 종합: 8주를 한 장으로 묶기
+
+배운 것을 내 시스템에 대입하는 마지막 단계다. 두 가지 산출물을 만든다.
+
+### 1. C4 다이어그램
+
+[C4 모델](https://c4model.com/)은 시스템을 단계별로 확대해서 그린다.
+
+- **컨텍스트**: 사용자와 외부 시스템 속에서 우리 시스템이 어디에 있나
+- **컨테이너**: 우리 시스템 안의 실행 단위(API, 워커, DB, 큐, 캐시)
+- **컴포넌트**: 컨테이너 하나 안의 주요 구성요소
+
+컨테이너 단계 그림 위에 이 시리즈의 질문을 표시한다.
+
+| 화살표/상자 | 이 시리즈의 질문 | 편 |
+|---|---|---|
+| 워커 | 동시에 몇 개를 처리하나? 공유 값은 보호되나? | ② |
+| 큐 → 워커 | 같은 작업이 두 번 오면? 재시도 정책은? | ③ |
+| 서비스 → DB | 동시 수정에서 값이 사라지지 않나? 인덱스는? | ④ |
+| 클라이언트 → 서버 | 경로상 가장 짧은 타임아웃은? 스트림은 끊기지 않나? | ⑤ |
+| 에이전트 → 툴 | 권한 경계와 격리는? | ⑥ |
+
+### 2. ADR(Architecture Decision Record) 한 장
+
+[ADR](https://adr.github.io/)은 "무엇을 왜 골랐나"를 짧게 남기는 기록이다. 8주 동안 확인한 문제 중 우리 시스템에 해당하는 것 하나를 골라 써 본다.
+
+```markdown title="adr-001-job-idempotency.md"
+# 작업 중복 실행 방지 방식
+
+- 상황: 워커가 처리 후 확인 전에 죽으면 같은 작업이 다시 전달되어 외부 발송이 두 번 나간다
+- 선택지: (A) 중복을 감수 (B) 작업 ID 기반 멱등 키를 DB에 저장해 건너뛰기 (C) 외부 API의 멱등 키 기능 사용
+- 결정: B (외부 API가 지원하면 C를 함께 사용)
+- 이유: 재전달은 큐의 정상 동작이므로 소비자가 멱등해야 한다
+- 감수하는 것: 키 저장소 조회가 한 번 늘고, 키 만료 정책을 정해야 한다
+- 다시 볼 시점: 처리량이 늘어 키 저장소가 병목이 될 때
+```
+
+## 시리즈 전체 복습 질문
+
+각 편의 질문에 막힘 없이 답할 수 있으면 8주 목표는 달성한 것이다.
+
+1. 락 없이 공유 값을 고치면 왜 가끔만 틀리는가? (②)
+2. 큐는 왜 같은 작업을 두 번 줄 수 있고, 소비자는 무엇을 해야 하는가? (③)
+3. 읽고 계산해서 쓰는 방식은 왜 값을 잃을 수 있고, 가장 단순한 해법은? (④)
+4. 서버는 정상인데 스트림이 끊긴다면 어디를 의심하는가? (⑤)
+5. 모델이 정한 행동을 실행하는 시스템에서 막아야 할 선은 어디인가? (⑥)
+
+## 정리
+
+- 에이전트 보안의 첫 단계는 **에이전트별 허용 목록, 인자 검증, 환경변수 차단, 시간 제한**이고, 신뢰할 수 없는 코드 실행에는 **진짜 격리 환경**이 따로 필요하다.
+- 8주의 마무리는 C4 그림에 질문을 붙이고 ADR로 결정을 남기는 것이다.
+- 이 시리즈의 모든 실험 코드는 본문에 있다. 복사해서 직접 돌려 보고, 결과를 내 시스템의 질문에 연결해 보자.

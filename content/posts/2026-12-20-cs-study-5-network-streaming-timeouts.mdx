@@ -1,0 +1,125 @@
+---
+title: "CS 기초 8주 ⑤ 7주차: 네트워크 — 스트리밍이 중간에 끊기는 이유"
+date: "2026-12-20"
+category: "guide"
+tags: ["architecture", "ai-engineering", "network", "python"]
+summary: "LLM 응답을 스트리밍하다가 프록시 뒤에서 연결이 끊기는 상황을 파이썬 표준 라이브러리만으로 재현한다. 유휴 타임아웃의 원리와 하트비트로 해결하는 방법, 실제 운영 환경에서 확인할 항목을 정리한다."
+series: "AI 엔지니어 CS 기초 8주"
+seriesOrder: 5
+---
+
+[시리즈 1편(로드맵)](/blog/2026-12-20-ai-engineer-cs-architecture-study-roadmap/)의 7주차 내용이다. 실험은 실제로 실행해서 결과를 옮겼다.
+
+> 실험 환경: macOS, Python 3.9.6 표준 라이브러리(`asyncio`)만 사용, 2026-12-20 실행. 프록시는 실제 nginx가 아니라 **"일정 시간 데이터가 없으면 연결을 끊는 프록시"를 흉내 낸 작은 코드**다. 원리를 보여 주는 용도이며 실제 제품의 기본값과 설정 방법은 해당 제품 문서로 확인해야 한다.
+
+## 왜 에이전트 엔지니어가 알아야 하나
+
+에이전트 응답은 한 번에 오지 않고 **조금씩 흘려서(streaming)** 보낸다. 대표적으로 SSE(Server-Sent Events)를 쓴다. 문제는 모델이 첫 글자를 내기까지 시간이 걸리거나, 툴을 실행하느라 몇 초에서 몇 분간 아무 데이터도 보내지 않는 구간이 있다는 점이다. 이때 클라이언트와 서버 사이의 **프록시나 로드밸런서가 "아무 데이터도 안 오네, 죽은 연결이군" 하고 끊어 버릴 수 있다.**
+
+## 핵심 개념
+
+| 개념 | 한 줄 설명 | 에이전트에서의 예 |
+|---|---|---|
+| 요청 경로 | 클라이언트 → 로드밸런서 → 프록시 → API 서버 → 워커. 구간마다 타임아웃이 따로 있다 | 사용자 브라우저에서 에이전트까지 |
+| 유휴(idle) 타임아웃 | 일정 시간 데이터가 오가지 않으면 연결을 닫는 설정 | 모델이 생각하는 동안 응답이 끊김 |
+| SSE | 서버가 한 방향으로 이벤트를 계속 보내는 HTTP 스트림 | 토큰 단위 응답 표시 |
+| 하트비트 | 아무 일이 없어도 주기적으로 보내는 작은 신호 | `: ping` 같은 주석 줄 |
+
+## 실험: 4초 동안 말이 없는 서버
+
+서버는 4초 동안 데이터를 보내지 않다가 본문을 보낸다(모델이 첫 토큰을 내기까지 걸리는 시간이라고 가정). 그 앞의 프록시는 **2초 동안 데이터가 없으면 연결을 끊는다.** 두 가지를 비교한다.
+
+1. 하트비트 없음
+2. 서버가 1초마다 `: ping` 주석 줄을 보냄 (SSE에서 `:`로 시작하는 줄은 주석이라 클라이언트가 무시한다)
+
+```python title="sse_lab.py"
+import asyncio, time, sys
+
+IDLE_TIMEOUT = 2.0          # 프록시의 유휴 타임아웃(초)이라고 가정
+GAP = 4.0                   # LLM이 첫 토큰까지 걸리는 시간이라고 가정
+
+async def origin(reader, writer, heartbeat):
+    await reader.readuntil(b"\r\n\r\n")
+    writer.write(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\n\r\n")
+    await writer.drain()
+    waited = 0.0
+    while waited < GAP:                      # 모델이 생각하는 동안
+        await asyncio.sleep(1.0); waited += 1.0
+        if heartbeat:
+            writer.write(b": ping\n\n"); await writer.drain()   # 주석 라인: 클라이언트는 무시, 프록시는 '활동'으로 봄
+    writer.write("data: 안녕하세요\n\n".encode()); await writer.drain()
+    writer.close()
+
+async def proxy(creader, cwriter, origin_port):
+    ureader, uwriter = await asyncio.open_connection("127.0.0.1", origin_port)
+    uwriter.write(await creader.readuntil(b"\r\n\r\n")); await uwriter.drain()
+    try:
+        while True:
+            chunk = await asyncio.wait_for(ureader.read(4096), IDLE_TIMEOUT)
+            if not chunk: break
+            cwriter.write(chunk); await cwriter.drain()
+    except asyncio.TimeoutError:
+        print(f"  [proxy] {IDLE_TIMEOUT}초 동안 데이터 없음 → 연결 종료")
+    cwriter.close(); uwriter.close()
+
+async def client(port):
+    r, w = await asyncio.open_connection("127.0.0.1", port)
+    w.write(b"GET / HTTP/1.1\r\nHost: x\r\n\r\n"); await w.drain()
+    t0 = time.perf_counter(); got = b""
+    while True:
+        d = await r.read(4096)
+        if not d: break
+        got += d
+    ok = "안녕하세요".encode() in got
+    print(f"  [client] {time.perf_counter()-t0:.1f}초 후 연결 종료 | 본문 수신: {'성공' if ok else '실패(중간에 끊김)'}")
+
+async def scenario(name, heartbeat, op, pp):
+    print(name)
+    so = await asyncio.start_server(lambda r, w: origin(r, w, heartbeat), "127.0.0.1", op)
+    sp = await asyncio.start_server(lambda r, w: proxy(r, w, op), "127.0.0.1", pp)
+    await client(pp)
+    so.close(); sp.close()
+
+async def main():
+    await scenario("1) 하트비트 없음", False, 8801, 8802)
+    await scenario("2) 1초마다 ': ping' 하트비트", True, 8803, 8804)
+
+asyncio.run(main())
+```
+
+실행 결과:
+
+```text
+1) 하트비트 없음
+  [proxy] 2.0초 동안 데이터 없음 → 연결 종료
+  [client] 2.0초 후 연결 종료 | 본문 수신: 실패(중간에 끊김)
+2) 1초마다 ': ping' 하트비트
+  [client] 4.0초 후 연결 종료 | 본문 수신: 성공
+```
+
+**읽을 점**
+
+- 서버는 아무 잘못이 없는데 **중간 장치가 연결을 끊었다.** 서버 로그만 보면 "정상 응답 중"이고, 클라이언트는 "응답이 안 왔다"고 한다. 그래서 이런 문제는 서버 로그만으로 찾기 어렵다.
+- 하트비트를 넣으면 같은 4초 대기에도 연결이 유지돼 본문이 도착했다. 프록시 입장에서는 "계속 데이터가 오는" 연결이기 때문이다.
+- 하트비트는 증상을 막는 방법이고, 근본 설정은 **경로상 모든 장치의 유휴 타임아웃을 파악하는 것**이다.
+
+## 실제 운영에서 확인할 것
+
+이 목록은 확인할 후보이며, 값과 설정 이름은 쓰고 있는 제품 문서로 직접 확인한다.
+
+1. 사용자에서 에이전트까지 **경로에 있는 모든 장치**를 나열한다(CDN, 로드밸런서, 인그레스, 프록시, API 서버).
+2. 각 장치의 **유휴/읽기 타임아웃** 값을 적는다. 가장 짧은 값이 실제 한계다.
+3. 프록시가 응답을 모아서 한 번에 내보내는 **버퍼링**을 하는지 확인한다. 스트리밍에서는 버퍼링을 꺼야 하는 경우가 많다.
+4. 모델이 조용한 구간(툴 실행, 긴 추론)에 **하트비트나 진행 이벤트**를 보낼지 정한다.
+5. 클라이언트가 끊겼을 때 **서버의 작업은 계속 도는지, 멈추는지**, 그리고 다시 접속하면 이어서 받을 수 있는지 정한다.
+
+## 더 읽을 자료
+
+- 『컴퓨터 네트워킹 하향식 접근』 — 전송 계층(TCP)과 애플리케이션 계층(HTTP, TLS) 부분
+- 이 블로그: [HTTP와 API는 서비스 사이의 계약이다 — 멱등성, 상태코드, 타임아웃](/blog/2026-08-29-backend-http-api-contracts/), [네트워크 장애를 읽는 법 — DNS, TCP, TLS, HTTP를 나눠서 보기](/blog/2026-08-29-backend-network-debugging-layers/)
+
+## 정리
+
+- 스트리밍 응답이 끊기면 서버보다 **경로 중간의 유휴 타임아웃**을 먼저 의심한다.
+- 조용한 구간에는 하트비트를 보내고, 경로상 가장 짧은 타임아웃을 문서화한다.
+- 다음 글에서는 마지막 주제인 보안과 지금까지 배운 것을 묶는 종합 정리(C4 다이어그램, ADR)를 다룬다.

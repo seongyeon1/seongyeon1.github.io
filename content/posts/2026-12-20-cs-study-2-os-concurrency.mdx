@@ -1,0 +1,154 @@
+---
+title: "CS 기초 8주 ② 1~2주차: 동시성 — 워커가 '가끔' 이상한 이유"
+date: "2026-12-20"
+category: "guide"
+tags: ["architecture", "ai-engineering", "backend", "python"]
+summary: "에이전트 워커는 LLM 응답을 기다리며 수십 개 작업을 동시에 돌린다. 락 없이 값을 고치면 왜 틀리는지, 동시 실행 개수를 왜 제한해야 하는지를 직접 돌려 본 코드와 결과로 이해한다."
+series: "AI 엔지니어 CS 기초 8주"
+seriesOrder: 2
+---
+
+[시리즈 1편(로드맵)](/blog/2026-12-20-ai-engineer-cs-architecture-study-roadmap/)의 1~2주차 내용이다. 이 글의 실험은 모두 실제로 실행해서 결과를 옮겼다.
+
+> 실험 환경: macOS, Python 3.9.6 표준 라이브러리만 사용. 2026-12-20 실행. 숫자는 실행할 때마다 조금씩 달라질 수 있다.
+
+## 왜 에이전트 엔지니어가 동시성을 알아야 하나
+
+에이전트 워커가 하는 일의 대부분은 **기다리는 일**이다. LLM 응답, 툴 API, DB 응답을 기다린다. 한 워커가 작업 하나만 처리하면 대부분의 시간을 놀기 때문에, 보통 하나의 워커가 여러 작업을 **동시에** 들고 있게 만든다. 여기서 두 가지 문제가 생긴다.
+
+1. **공유한 값을 동시에 고치면 결과가 틀린다.** (경쟁 상태, race condition)
+2. **동시에 너무 많이 시작하면 외부 API가 거절하거나 메모리가 터진다.** (동시성 제한이 필요)
+
+## 핵심 개념 3개
+
+| 개념 | 한 줄 설명 | 에이전트에서의 예 |
+|---|---|---|
+| 프로세스 / 스레드 | 프로세스는 독립된 메모리를 가진 실행 단위, 스레드는 한 프로세스 안에서 메모리를 공유하는 실행 흐름 | 워커 프로세스 여러 개, 그 안의 스레드 풀 |
+| 비동기 I/O (`asyncio`) | 기다리는 동안 다른 작업을 실행하도록 한 스레드가 번갈아 처리 | LLM 호출 수십 개를 한 프로세스에서 처리 |
+| 락 / 세마포어 | 락은 한 번에 하나만 들어가게, 세마포어는 N개까지만 들어가게 제한 | 카운터 보호, 외부 API 동시 호출 수 제한 |
+
+## 실험 1: 락 없이 값을 고치면 틀린다
+
+스레드 4개가 공유 카운터를 2,000번씩 올린다. 정답은 8,000이다. "읽기 → 계산 → 쓰기" 사이에 다른 스레드가 끼어들 수 있게 `time.sleep(0)`을 넣었다.
+
+```python title="race.py"
+import threading, time
+
+counter = 0
+lock = threading.Lock()
+
+def unsafe_add(n):
+    global counter
+    for _ in range(n):
+        tmp = counter          # 읽기
+        time.sleep(0)          # 다른 스레드에게 실행을 넘길 수 있는 지점
+        counter = tmp + 1      # 쓰기
+
+def safe_add(n):
+    global counter
+    for _ in range(n):
+        with lock:
+            tmp = counter
+            time.sleep(0)
+            counter = tmp + 1
+
+def run(fn, workers=4, n=2000):
+    global counter
+    counter = 0
+    ts = [threading.Thread(target=fn, args=(n,)) for _ in range(workers)]
+    for t in ts: t.start()
+    for t in ts: t.join()
+    return counter
+
+expected = 4 * 2000
+print("기대값:", expected)
+print("락 없음:", run(unsafe_add))
+print("락 있음:", run(safe_add))
+```
+
+실행 결과(두 번 실행):
+
+```text
+기대값: 8000
+락 없음: 2000      ← 첫 번째 실행
+락 있음: 8000
+
+락 없음: 2035      ← 두 번째 실행
+```
+
+**읽을 점**
+
+- 락이 없으면 정답(8,000)의 4분의 1 정도만 남았다. 서로가 쓴 값을 덮어썼기 때문이다.
+- 실행할 때마다 값이 다르다(2000, 2035). **이게 "가끔 이상한 버그"의 정체다.** 재현이 안 되는 이유가 실행 순서가 매번 달라서다.
+- 락을 걸면 항상 8,000이 나온다. 대신 그 구간은 한 번에 하나씩만 실행되므로 느려진다.
+- 이 코드는 경쟁 상태를 일부러 잘 보이게 만든 것이다. 실제 코드에서는 훨씬 드물게, 부하가 높을 때만 나타난다.
+
+## 실험 2: 동시 실행 개수를 제한하기
+
+LLM 호출 20개(각 0.5초 걸린다고 가정)를 `asyncio`로 처리한다. 제한이 없을 때와 세마포어로 5개까지만 허용할 때를 비교한다.
+
+```python title="limit.py"
+import asyncio, time
+
+running = 0
+peak = 0
+
+async def fake_llm_call(i, sem=None):
+    global running, peak
+    async def work():
+        global running, peak
+        running += 1
+        peak = max(peak, running)
+        await asyncio.sleep(0.5)      # LLM 응답을 기다리는 시간이라고 가정
+        running -= 1
+    if sem is None:
+        await work()
+    else:
+        async with sem:
+            await work()
+
+async def main(limit):
+    global running, peak
+    running, peak = 0, 0
+    sem = asyncio.Semaphore(limit) if limit else None
+    t0 = time.perf_counter()
+    await asyncio.gather(*(fake_llm_call(i, sem) for i in range(20)))
+    return peak, time.perf_counter() - t0
+
+for limit in (None, 5):
+    p, t = asyncio.run(main(limit))
+    print("제한 없음" if limit is None else f"동시 {limit}개 제한", f"| 최대 동시 실행 {p} | 총 {t:.2f}초")
+```
+
+실행 결과:
+
+```text
+제한 없음 | 최대 동시 실행 20 | 총 0.50초
+동시 5개 제한 | 최대 동시 실행 5 | 총 2.01초
+```
+
+**읽을 점**
+
+- 제한이 없으면 20개가 한꺼번에 나가 0.5초에 끝난다. 빠르지만 외부 API 입장에서는 순간 20건이 몰린다.
+- 5개로 제한하면 4번에 나눠 처리해서 약 2초가 걸린다(20 ÷ 5 × 0.5초). **속도를 조금 내주고 안정성을 얻는 거래**다.
+- 실제 서비스에서는 이 숫자를 정할 때 외부 API의 rate limit, 워커 메모리, 사용자에게 보이는 지연 시간을 같이 본다.
+
+## 에이전트 시스템에 적용하기
+
+내가 운영하는 워커에 아래 질문을 던져 보자. 답을 모르는 항목이 곧 공부할 항목이다.
+
+1. 워커 하나가 동시에 몇 개의 작업을 잡고 있나? 그 숫자는 어디서 정해지나?
+2. 여러 작업이 같이 쓰는 값(캐시, 카운터, 전역 변수)이 있나? 있다면 보호하고 있나?
+3. 외부 API(LLM, 툴)의 호출 수 제한을 우리 쪽에서 걸고 있나, 아니면 상대 서버가 거절할 때까지 기다리나?
+4. 워커가 도중에 죽으면 그 워커가 잡고 있던 작업은 누가 다시 가져가나? (다음 3편에서 이어진다)
+
+## 더 읽을 자료
+
+- [OSTEP: Operating Systems: Three Easy Pieces](https://pages.cs.wisc.edu/~remzi/OSTEP/) — 동시성(스레드, 락, 조건 변수) 파트
+- 이 블로그: [OS와 프로세스를 모르면 백엔드 장애의 절반은 안 보인다](/blog/2026-08-29-backend-os-process-runtime/)
+
+## 정리
+
+- 공유 값을 여럿이 고치면 틀릴 수 있고, 그 오류는 **실행할 때마다 달라서** 재현하기 어렵다.
+- 락은 정확성을 주고 속도를 가져간다. 세마포어는 동시 실행 수를 제한해 외부 시스템을 보호한다.
+- 다음 글에서는 워커가 죽거나 작업이 두 번 전달되는 상황, 즉 분산 시스템의 기본 문제를 다룬다.
