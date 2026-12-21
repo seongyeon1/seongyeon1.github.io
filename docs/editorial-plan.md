@@ -588,6 +588,10 @@
 | 아이디어 | 미정 | [논문 리뷰] GoodCodeBench — 테스트 통과 말고 유지보수성으로 coding agent 평가하기 | paper-review | AI 평가/운영 | | arXiv 2612.07307 — 실제 PR 리뷰 기반 과제, maintainability 채점, 내부 eval harness 적용 |
 | 아이디어 | 미정 | [논문 리뷰] LatentCommBench — multi-agent는 텍스트 대신 hidden state로 대화해야 하나 | paper-review | Agent/MCP 실전 | | arXiv 2612.03355 — text vs latent 통신 이득 조건, 실패 모드, multi-agent 설계 함의 |
 | 아이디어 | 미정 | [논문 리뷰] Async Attention — KV cache를 기다리지 않는 long-context decoding | paper-review | LLM 추론 | | arXiv 2612.13771 — 지연 attention, layer 파이프라인 overlap, KV offloading과의 조합 |
+| 아이디어 | 미정 | [논문 리뷰] Mark Now, Sweep Later — prefix cache를 깨지 않는 agent context 편집 | paper-review | LLM 추론 | | arXiv 2612.28038 — tool result 정리 타이밍, cache 무효화 비용, harness compaction 전략 비교 |
+| 아이디어 | 미정 | [논문 리뷰] 에이전트를 더 붙이면 무엇을 얻나 — single vs multi-agent 통제 비교 | paper-review | Agent/MCP 실전 | | arXiv 2612.28759 — 동일 예산 비교, 이득 나는 과제 유형, multi-agent 도입 판단표 |
+| 아이디어 | 미정 | [논문 리뷰] Delegation Is the Attack Surface — coding agent prompt injection은 위조 문제 | paper-review | Agent/MCP 실전 | | arXiv 2612.26127 — 위임 범위와 순응 스위치, 문구 필터 한계, 권한 분리 방어 체크리스트 |
+| 아이디어 | 미정 | [도구 소개] Ageval — 수 시간짜리 agent를 평가하는 durable eval harness | tutorial | AI 평가/운영 | | arXiv 2612.28044 — 상태 영속화·재개, 모델/harness/환경 분리, 기존 eval 도구 비교 |
 | 발행완료 | 2026-09-01 | [논문 리뷰] SARA — tool output이 command가 될 때 권한을 분리하는 법 | paper-review | Agent/MCP 실전 | | `content/posts/2026-09-01-sara-runtime-authorization-tool-agents.mdx` — 자동 발행 완료, arXiv 2608.27146, action induction과 execution authority 분리, Action Probe, No-History-Promotion, side-effect tool authorization gate 설계 |
 
 

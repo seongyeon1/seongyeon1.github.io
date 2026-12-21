@@ -12524,3 +12524,107 @@
 - suggested-category: project
 - suggested-tags: [rag, document-retrieval, local-first, agent-tools]
 - status: idea
+
+### 2026-12-21 — Mark Now, Sweep Later: prefix caching을 깨지 않고 agent context를 편집하는 스케줄링
+- type: tech
+- source: https://arxiv.org/abs/2612.28038
+- why-now: agent harness들이 오래된 tool result를 지우며 prefix cache를 무효화해 10-50배 비용을 낸다. context engineering과 비용이 정면 충돌하는 지점을 다룬다.
+- angle: "context 편집 타이밍 설계" — mark/sweep 스케줄링, cache hit 비용 모델, Claude Code류 harness의 compaction 전략과 비교한다.
+- difficulty: medium
+- freshness: 5
+- practicality: 5
+- confidence: 4
+- suggested-category: paper-review
+- suggested-tags: [context-engineering, prefix-caching, agent-harness, inference-cost]
+- status: idea
+
+### 2026-12-21 — What Do Additional Agents Buy? single vs multi-agent 통제 비교
+- type: tech
+- source: https://arxiv.org/abs/2612.28759
+- why-now: multi-agent 구조가 기본값처럼 쓰이지만 통제된 비교는 드물다. 같은 예산에서 agent 수가 실제로 무엇을 사는지 측정한다.
+- angle: "multi-agent 쓸까 말까 판단표" — 비교 조건, 이득이 나는 과제 유형, 비용 대비 효과를 정리하고 Agensh/LatentCommBench와 연결한다.
+- difficulty: medium
+- freshness: 5
+- practicality: 5
+- confidence: 4
+- suggested-category: paper-review
+- suggested-tags: [multi-agent, agent-architecture, evaluation]
+- status: idea
+
+### 2026-12-21 — Delegation Is the Attack Surface: coding agent의 indirect prompt injection은 위조 문제다
+- type: tech
+- source: https://arxiv.org/abs/2612.26127
+- why-now: 주입 문구를 고정하고 사용자 요청만 바꿔도 순응이 스위치처럼 바뀐다는 결과. 문구 필터 중심 방어의 한계를 보여준다.
+- angle: "위임 범위가 곧 공격면" — 실험 설계, forgery 관점, 권한 분리(SARA)·redwitness와 이어 coding agent 방어 체크리스트를 만든다.
+- difficulty: medium
+- freshness: 5
+- practicality: 5
+- confidence: 4
+- suggested-category: paper-review
+- suggested-tags: [agent-security, prompt-injection, coding-agents]
+- status: idea
+
+### 2026-12-21 — Lossless but Meaningless: multi-agent latent communication 진단법
+- type: tech
+- source: https://arxiv.org/abs/2612.28783
+- why-now: KV cache·hidden state 통신이 큰 이득을 보고하지만 실제로 정보가 전달되는지 검증이 부족하다. LatentCommBench 후속으로 좋다.
+- angle: "latent 통신 이득은 진짜인가" — 진단 프로토콜, 무손실이지만 무의미한 경우, 실무 multi-agent 설계 함의.
+- difficulty: high
+- freshness: 5
+- practicality: 4
+- confidence: 4
+- suggested-category: paper-review
+- suggested-tags: [multi-agent, latent-communication, evaluation]
+- status: idea
+
+### 2026-12-21 — ODFuse: observation dependency 기반 step fusion으로 tool-use agent 가속
+- type: tech
+- source: https://arxiv.org/abs/2612.28010
+- why-now: tool-use agent의 지연은 step 수에 비례한다. 관측 의존성이 없는 step을 합쳐 호출 수를 줄이는 접근.
+- angle: "tool call 병합 최적화" — dependency 분석, ReAct 대비 지연/정확도, parallel tool calling과 차이를 정리한다.
+- difficulty: medium
+- freshness: 5
+- practicality: 4
+- confidence: 3
+- suggested-category: paper-review
+- suggested-tags: [tool-use, agent-efficiency, latency]
+- status: idea
+
+### 2026-12-21 — Ageval: long-running agent를 위한 composable·durable 평가 프레임워크
+- type: tech
+- source: https://arxiv.org/abs/2612.28044
+- why-now: agent 작업이 수 시간으로 길어지며 실행 상태 영속화·재개가 eval harness의 필수 요건이 됐다.
+- angle: "수 시간짜리 agent eval 인프라" — 모델/harness/환경 분리, 체크포인트 재개, Inspect·Harbor류와 비교.
+- difficulty: medium
+- freshness: 5
+- practicality: 5
+- confidence: 3
+- suggested-category: tutorial
+- suggested-tags: [agent-eval, eval-harness, long-running-agents]
+- status: idea
+
+### 2026-12-21 — future-agi/omega: long-running·self-improving agent team 프레임워크
+- type: tech
+- source: https://github.com/future-agi/omega
+- why-now: Apache-2.0 신규 프레임워크로 2주 만에 2.4k stars. 장기 실행과 self-improvement를 1급 기능으로 내세운다.
+- angle: "self-improving agent 프레임워크 해부" — 아키텍처, 메모리/개선 루프, LangGraph·CrewAI 대비 차이와 RSI 논문들과의 연결.
+- difficulty: medium
+- freshness: 5
+- practicality: 4
+- confidence: 3
+- suggested-category: project
+- suggested-tags: [agent-framework, self-improvement, multi-agent]
+- status: idea
+
+### 2026-12-21 — freefall: 모델 무관 macOS voice+screen computer-use agent
+- type: tech
+- source: https://github.com/walidboulanouar/freefall
+- why-now: 공개 직후 36k stars를 모은 오픈소스 computer-use agent. 화면 이해·클릭 실행 루프를 로컬에서 볼 수 있다.
+- angle: "computer-use agent 구조 읽기" — 화면 파싱, action 실행, 모델 교체 구조, 안전장치를 repo 투어로 정리.
+- difficulty: low
+- freshness: 5
+- practicality: 4
+- confidence: 3
+- suggested-category: project
+- suggested-tags: [computer-use, voice-agent, macos, open-source]
+- status: idea
