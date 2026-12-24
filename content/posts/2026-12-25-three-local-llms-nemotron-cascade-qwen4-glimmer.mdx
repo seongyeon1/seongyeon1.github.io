@@ -1,0 +1,130 @@
+---
+title: "쉽게 읽는 '지금 로컬에서 쓸 만한 LLM 3종' — Nemotron Cascade 3, Qwen4, Muse Glimmer 1.5"
+date: "2026-12-25T00:10:00+09:00"
+category: "concept"
+tags: ["open-weight", "local-llm", "nemotron", "qwen4", "muse-glimmer", "mamba", "kv-cache", "raschka", "easy-explainer"]
+summary: "Sebastian Raschka의 크리스마스 노트를 쉽게 풀어 쓴다. 세 모델 모두 100만 토큰 컨텍스트를 지원하지만 어텐션을 줄이는 방식이 서로 다르고, 그 차이가 메모리와 속도에 어떻게 나타나는지 정리한다."
+---
+
+Sebastian Raschka가 크리스마스에 짧은 노트를 올렸다. 요지는 이렇다. **최근 몇 주 사이에 집에서 돌리기 좋은 오픈 모델이 세 개나 나왔다.**
+
+- [Three Great Local LLMs Right Now: Nemotron Cascade, Qwen4, and Muse Glimmer 1.5](https://sebastianraschka.com/blog/2026/three-great-local-llms-nemotron-cascade-qwen4-muse-glimmer.html) (12/25)
+
+본문은 몇 문단뿐이고, 숫자 대부분은 그림에 들어 있다. 아래 표의 숫자는 **원문 그림에서 직접 읽은 값**이다.
+
+## 먼저 알아둘 단어
+
+| 단어 | 쉬운 뜻 |
+|---|---|
+| **오픈 웨이트 (open-weight)** | 모델 파일을 공개해서 누구나 내려받아 자기 컴퓨터에서 돌릴 수 있는 모델 |
+| **컨텍스트 (context)** | 모델이 한 번에 읽고 기억할 수 있는 입력 길이. 세 모델 모두 1,048,576토큰(약 100만) |
+| **어텐션 (attention)** | 새 단어를 만들 때 앞의 단어들을 돌아보는 계산. 전부 다 보면 정확하지만 비싸다 |
+| **KV 캐시 (Key-Value cache)** | 어텐션이 이미 본 단어 정보를 저장해 두는 메모. 입력이 길어질수록 커진다 |
+| **Mamba-2 / Gated DeltaNet** | 지난 내용을 고정 크기 "요약 노트" 하나로 들고 다니는 방식. 입력이 길어져도 메모리가 거의 늘지 않는다 |
+| **슬라이딩 윈도우 (sliding window)** | 최근 일정 구간(여기선 2,048토큰)만 보는 어텐션 |
+| **MoE (Mixture of Experts)** | 전문가 여러 명 중 일부만 골라 일을 시키는 구조. "30B-A3B"는 전체 30B 중 한 번에 3B만 쓴다는 뜻 |
+| **4bit 양자화 (quantization)** | 숫자를 더 적은 비트로 저장해서 모델 크기를 줄이는 방법 |
+| **추측 디코딩 (speculative decoding)** | 빠른 보조 장치가 다음 단어 여러 개를 미리 추측하고, 본 모델은 맞는지 확인만 하는 속도 향상 기법 |
+| **llama.cpp** | 로컬 컴퓨터에서 LLM을 돌릴 때 많이 쓰는 오픈소스 실행 프로그램 |
+
+## 1. 세 모델, 세 가지 "어텐션 아끼는 법"
+
+세 모델 모두 100만 토큰을 받을 수 있다. 그런데 100만 토큰 전부를 매번 꼼꼼히 다시 보면 너무 비싸다. 그래서 세 모델 모두 **"꼼꼼히 보는 층은 조금, 나머지는 싸게"** 만들었다. 다만 "싸게" 하는 방법이 서로 다르다.
+
+| 모델 | 크기 | 싸게 보는 층 | 꼼꼼히 보는 층 |
+|---|---|---|---|
+| **Nemotron Cascade 3** (NVIDIA, 12/18) | 30B-A3B (MoE) | Mamba-2 **23개** | 전역 어텐션 **6개** |
+| **Qwen4** (12/3) | 35B-A3B (MoE) | Gated DeltaNet **30개** | 희소(sparse) 어텐션 **10개** |
+| **Muse Glimmer 1.5** (Meta, 12/18) | 30B (dense) | 슬라이딩 윈도우 **39개** | 전역 어텐션 **13개** |
+
+비유하면 긴 회의록을 정리하는 세 사람이다.
+
+- **Nemotron:** 거의 모든 순간 **요약 노트 한 장**만 고쳐 쓴다. 가끔(6번)만 회의록 전체를 다시 넘겨 본다.
+- **Qwen4:** 역시 요약 노트를 쓰고, 꼼꼼히 볼 때도 **중요해 보이는 페이지만 골라서** 본다.
+- **Glimmer:** 요약 노트 대신 **최근 몇 페이지만** 읽는다. 대신 전체를 넘겨 보는 횟수(13번)가 더 많다.
+
+그림에서 읽은 구조 세부:
+
+- **Nemotron Cascade 3:** 52개 층, 전문가 128명 중 공통 1명 + 6명이 활성.
+- **Qwen4:** 40개 층, 전문가 256명 중 8명 + 공통 1명이 활성, 2층에 20B짜리 n-gram 임베딩. 자세한 내용은 [Qwen4 설명 글](/blog/2026-12-05-qwen4-gated-deltanet-sparse-attention-ngram/) 참고.
+- **Muse Glimmer 1.5:** 52개 층, 슬라이딩 3층마다 전역 1층(3:1). 자세한 내용은 [Glimmer 1.5 설명 글](/blog/2026-12-21-open-models-week3-december-glimmer-mistral5/) 참고.
+
+각 방식의 원리가 궁금하면 [하이브리드 어텐션 해부 글](/blog/2026-12-15-llm-architecture-anatomy-5-hybrid/)이나 Raschka의 [A Visual Guide to Attention Variants in Modern LLMs](https://magazine.sebastianraschka.com/p/visual-attention-variants)를 보면 된다.
+
+## 2. Glimmer 1.5가 Fable 5를 넘은 벤치마크도 있다
+
+Raschka는 Glimmer가 "얼마 전까지 최상위였던" Claude Fable 5(6월 출시)를 **일부 벤치마크에서** 넘는다고 적었다. 원문 그림의 표(출처: Layton Gott, 12/18)는 이렇다.
+
+| 벤치마크 | Claude Fable 5 | Muse Glimmer 1.5 |
+|---|---|---|
+| AutomationBench-AA † | 54% | **65.0%** |
+| DeepSWE v1.1 * | 70.0% | **74.1%** |
+| GDP.pdf-AA † | 24% | **26.8%** |
+| MLCR-AA | 20.6% | **23.3%** |
+| Terminal-Bench-Science 0.1 * | **21.4%** | 18.1% |
+| Terminal-Bench 4.1-AA | **41.9%** | 34.9% |
+| AA-Briefcase v1.1 (Elo) | 1,532 | **1,547** |
+
+† Fable 5 점수는 정수로 반올림된 값. * 두 모델의 에이전트 설정이 서로 다름.
+
+다만 Raschka는 **"벤치마크 성능과 실제 일상 성능은 다른 문제"**라고 짚는다. 그래도 세 모델 모두 실제로 써 보면 꽤 잘 동작하고, 작년과 비교하면 큰 도약이라고 평가했다.
+
+## 3. 내 컴퓨터에서 얼마나 무거울까 (DGX Spark 실측)
+
+Raschka는 DGX Spark(NVIDIA의 개인용 AI 컴퓨터)에서 llama.cpp로 세 모델을 4bit로 돌려 봤다. 컨텍스트 길이마다 한 번씩 측정했다.
+
+### ① KV 캐시: 100만 토큰일 때 (추정치, BF16)
+
+| 모델 | KV 캐시 |
+|---|---|
+| Qwen4 | 20.6 GiB |
+| Muse Glimmer 1.5 | 13.1 GiB |
+| **Nemotron Cascade 3** | **6.0 GiB** |
+
+꼼꼼히 보는 층이 가장 적은(6개) Nemotron이 메모도 가장 적게 쓴다. 이 값에는 모델 본체와 고정 크기 요약 노트(recurrent state)가 빠져 있다.
+
+### ② 실제 RAM 사용량: 100만 토큰일 때 (실측)
+
+| 모델 | 최대 RAM (대기 상태 대비 증가분) |
+|---|---|
+| Qwen4 | 49.1 GiB |
+| Muse Glimmer 1.5 | 34.5 GiB |
+| **Nemotron Cascade 3** | **32.8 GiB** |
+
+모델 본체, KV 캐시, 요약 노트를 모두 합친 값이다(추측 디코딩 없음, FP16 KV 캐시, Qwen4는 n-gram을 SSD에 두는 lazy mode). 768K 토큰에서는 Glimmer와 Nemotron이 똑같이 30.6 GiB였다. 입력이 없을 때(0토큰)는 Qwen4가 가장 가볍지만, 길어질수록 가장 빨리 무거워진다.
+
+### ③ 생성 속도: 100만 토큰 창일 때 (추측 디코딩 사용)
+
+| 모델 | 속도 | 사용한 추측 방식 |
+|---|---|---|
+| **Nemotron Cascade 3** | **26.3 tok/s** | DFlash 2 |
+| Qwen4 | 17.4 tok/s | MTP (다중 토큰 예측) |
+| Muse Glimmer 1.5 | 8.1 tok/s | DFlash 2 |
+
+256토큰을 생성했고, 입력을 읽는 시간(prefill)은 뺐다.
+
+**주의할 점 하나:** 그래프에서 Nemotron은 768K에서 갑자기 48 tok/s로 뛴다. 이유는 모델이 같은 내용을 반복했기 때문이다. Raschka가 날씨 보고를 시켰더니 날씨 기록표에 줄을 계속 덧붙였고, 반복되는 글은 추측하기 쉬워서 미리 맞힌 토큰이 512K에서 122개, 768K에서 201개로 늘었다. 그림 주석에 따르면 Nemotron은 1K, 768K, 1M에서 반복 출력을 했다. 그래서 **Nemotron의 이 지점 속도는 실제보다 좋게 나온 값**으로 보는 게 안전하다.
+
+### 더 빠르게 할 방법도 있다
+
+Raschka는 본체를 4bit에서 2bit로 더 줄이거나 KV 캐시를 양자화하는 등의 요령으로 더 빠르게 만들 수 있다고 덧붙였다. 핵심은 **세 모델 모두 "그렇게 무리하지 않은" 개인용 하드웨어에서 잘 돌아간다**는 것이다.
+
+## 한눈에 정리
+
+| 모델 | 구조 한 줄 | 100만 토큰 RAM | 100만 토큰 속도 | 특징 |
+|---|---|---|---|---|
+| **Nemotron Cascade 3** | MoE + Mamba-2 위주 | **32.8 GiB** | **26.3 tok/s** (반복 출력 주의) | 긴 입력에서 가장 가볍다 |
+| **Qwen4** | MoE + Gated DeltaNet + 희소 어텐션 | 49.1 GiB | 17.4 tok/s | 짧은 입력에서 가볍고 빠르다 |
+| **Muse Glimmer 1.5** | dense + 슬라이딩 윈도우 | 34.5 GiB | 8.1 tok/s | 일부 벤치마크에서 Fable 5 이상 |
+
+- 세 모델 모두 **100만 토큰**을 지원하고, 모두 "꼼꼼한 어텐션은 일부 층에만" 쓴다.
+- 꼼꼼한 층이 적을수록 긴 입력에서 메모리가 덜 는다(Nemotron 6개 → KV 캐시 6.0 GiB).
+- 속도 숫자는 **모델이 반복 출력을 하면 부풀려질 수 있다.** 측정 조건을 같이 봐야 한다.
+- 원문은 짧은 노트라서 모델별 사용 추천까지는 하지 않았다.
+
+## 참고
+
+- Sebastian Raschka, [Three Great Local LLMs Right Now: Nemotron Cascade, Qwen4, and Muse Glimmer 1.5](https://sebastianraschka.com/blog/2026/three-great-local-llms-nemotron-cascade-qwen4-muse-glimmer.html) (2026-12-25)
+- Sebastian Raschka, [A Visual Guide to Attention Variants in Modern LLMs](https://magazine.sebastianraschka.com/p/visual-attention-variants)
+- 벤치마크 표 출처: [Layton Gott (X)](https://x.com/Layton_Gott/status/2134063633269403738)
+- 이전 글: [쉽게 읽는 12월 셋째 주 오픈 모델](/blog/2026-12-21-open-models-week3-december-glimmer-mistral5/)
