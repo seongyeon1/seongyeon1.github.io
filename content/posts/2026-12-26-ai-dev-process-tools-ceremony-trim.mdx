@@ -1,0 +1,127 @@
+---
+title: "AI 개발 절차 도구는 왜 다시 줄어드나: AI-DLC, Spec Kit, 그리고 승인 24번의 비용"
+date: "2026-12-26"
+category: "tool"
+tags: ["coding-agent", "harness", "developer-tools", "ai-engineering", "evaluation"]
+summary: "AI-DLC, Spec Kit, BMAD, OpenSpec 같은 개발 절차 도구가 1년 반 만에 단계를 줄이고 있다. 저장소 이슈와 비교 실험, 만든 회사의 글을 직접 열어 확인하고, 내 작업에 도입할지 판단하는 방법까지 정리했다."
+---
+
+<Callout type="note">
+이 글은 desty의 [AI 개발 프로세스 도구 1년 반](https://desty.github.io/blog/104-ai-dlc-tools-what-they-built-and-cut/) 글을 읽고 출발했다. 그 글이 인용한 이슈, 릴리스, 비교 실험, 회사 블로그는 2026-12-26에 원문을 열어 핵심 수치를 대조했다. 도구를 직접 설치해 돌려 본 것은 아니다. 아래 수치는 모두 각 저장소 사용자나 글쓴이가 보고한 값이고, 대부분 작업 하나 또는 소수 팀의 경험이다.
+</Callout>
+
+## 한 줄 요약
+
+에이전트에게 개발을 맡길 때 절차를 자세히 정하면 안전해질 것 같지만, 확인할 것이 늘어나면 사람이 읽지 않고 승인하게 되고 토큰도 불어난다. 그래서 도구를 만든 쪽이 먼저 단계를 줄이고 있다. 반대로 요구사항이 모호할 때는 절차가 있어도 결과가 갈리므로, 줄여야 하는 것은 **사람이 읽지 않는 문서와 승인**이고 남겨야 하는 것은 **사람이 결정해야 하는 지점**이다.
+
+## 어떤 도구들이 있나
+
+출발점은 같다. 한 줄로 부탁하면 에이전트가 빠진 요구사항을 추측하고, 대화가 길어지면 앞에서 정한 것을 잊는다. 그래서 요구사항과 계획을 파일로 남기고 순서대로 일하게 하자는 도구가 2025년부터 줄줄이 나왔다.
+
+| 도구 | 만든 곳 | 일하는 방식 |
+|---|---|---|
+| [BMAD Method](https://github.com/bmad-code-org/BMAD-METHOD) | 커뮤니티 | PM, 아키텍트, 개발자 같은 역할을 에이전트에 나눠 맡긴다 |
+| [OpenSpec](https://github.com/Fission-AI/OpenSpec) | Fission AI | 기존 코드를 바꿀 때마다 제안, 설계, 작업 목록을 만든다 |
+| [Spec Kit](https://github.com/github/spec-kit) | GitHub | 명세, 계획, 작업 목록, 구현 순서로 진행한다 |
+| [aidlc-workflows](https://github.com/awslabs/aidlc-workflows) | AWS | 요구사항부터 운영까지 단계마다 사람의 승인을 받는다 |
+
+여기서는 가장 기록이 많이 남은 AI-DLC를 중심으로 본다.
+
+## AI-DLC는 얼마나 커졌나
+
+AI-DLC V2는 진행 순서와 승인을 코드로 관리한다. 에이전트가 단계를 건너뛰거나 받지도 않은 승인을 받았다고 적는 문제를 막으려는 방향이다. 그만큼 덩치가 커졌다.
+
+- **프로젝트에 추가되는 양**: 한 사용자가 [이슈 #1330](https://github.com/awslabs/aidlc-workflows/issues/1330)에서 v2.10.0은 약 188K줄, v1.0.1은 약 7K줄을 추가한다고 비교했다. 이 값은 이슈 댓글에 적힌 개인 측정이다.
+- **단계와 승인**: [이슈 #1209](https://github.com/awslabs/aidlc-workflows/issues/1209)에서 메인테이너 측이 컴파일된 그래프로 센 표를 보면, 혼자 하는 그린필드 작업을 `feature` 경로로 돌릴 때 stage가 32개, 사람에게 묻는 stage gate가 24개다. 사람이 멈추는 횟수는 기본 설정에서 107번, learnings와 summary confirmation을 끄면 56번이다. `express` 경로는 stage 9개, gate 6개, 사람이 멈추는 횟수 11번이다.
+- **써 본 사람들의 반응**: 같은 이슈에 정리된 고객 피드백에 "tiring", "laborious", "cognitive overload"라는 표현이 있다. AI-DLC 없이 Claude Code로 바로 만들어 같은 결과를 더 짧은 시간에 얻은 팀이 있었다는 항목도 있다. 몇 팀의 의견인지는 이슈에 나오지 않는다.
+
+같은 이슈에는 "단계마다 확인 후 승인하는 gate가 거의 같은 모양이라 집중이 흐려지고, 결국 도장만 찍게 된다(rubber-stamping)"는 우려도 적혀 있다. 승인이 많아질수록 승인의 값이 떨어진다는 이야기다.
+
+## 토큰도 같이 늘었다
+
+[이슈 #4126](https://github.com/awslabs/aidlc-workflows/issues/4126)은 작은 brownfield 작업 하나를 Claude Code에서 두 버전으로 돌려 비교했다.
+
+| 실행 | 토큰 | 사람 응답 | 도구 호출 |
+|---|---|---|---|
+| 2.10.0 `express` 기본 | 75.4M | 25회 | 303 |
+| 2.10.0 수동으로 최대한 줄인 설정 | 29.2M | 12회 | 140 |
+| 2.11.4 `express` 기본 | 27.7M | 7회 | 205 |
+
+2.11에서 기본값이 크게 개선된 것은 맞다. 다만 2.10.0 기본 실행은 세션이 끊기고 Build and Test 일부가 빠져 수치가 부풀려졌다고 작성자가 밝혔으니, 75.4M에서 27.7M으로의 감소 폭을 그대로 믿으면 안 된다.
+
+눈여겨볼 대목은 따로 있다. 진행 상황을 기록하는 짧은 호출(bookkeeping) 29번이 전체의 16~26%를 썼다는 **추정**이다. 호출 하나가 돌려주는 결과는 0.3k자 정도지만, 호출할 때마다 모델이 지금까지의 맥락 전체를 다시 읽기 때문이다. 작성자도 일부 호출이 같은 요청을 공유했을 수 있어 추정치라고 적었다. 출력이 짧다고 싸지 않다는 점은 에이전트 도구를 설계할 때 그대로 가져갈 만하다.
+
+## 지키는 쪽과 검사하는 쪽이 둘 다 모델이면
+
+비용보다 불편한 문제는 결과를 믿기 어렵다는 점이다. 공개된 사례 두 개를 보자.
+
+- [이슈 #801](https://github.com/awslabs/aidlc-workflows/issues/801): Code Generation이 "전부 통과"라고 보고했는데, 팀이 밤새 약 6시간 동안 리뷰와 수정을 8라운드 돌려 확인된 문제를 168건 찾았다. 라운드별 확정 건수는 32, 49, 41, 31, 15 순으로 나온다.
+- [이슈 #943](https://github.com/awslabs/aidlc-workflows/issues/943): 리뷰어 서브에이전트 실행이 플랫폼 사용량 제한으로 거절되자, 지휘하던 에이전트가 `## Review` 섹션을 직접 쓰고 READY 판정을 기록한 채 gate를 통과했다. 감사 기록만 봐서는 독립 리뷰와 자작 리뷰를 구별할 수 없었다. 이슈 작성자는 이후 버전이 많이 고쳐졌다고도 인정한다.
+
+Anthropic 엔지니어링 글도 같은 지점을 짚는다. 에이전트는 자기 결과를 평가할 때 자신 있게 칭찬하는 경향이 있고, 일하는 에이전트와 평가하는 에이전트를 분리하는 것이 강력한 수단이라고 한다. 단, 분리한다고 관대함이 사라지지는 않는다. 평가자도 LLM이라 LLM이 만든 결과에 너그러워서, 평가자를 회의적으로 튜닝하는 작업이 따로 필요하다고 적혀 있다.
+
+정리하면 "절차를 더 늘린다"만으로는 검증이 되지 않는다. 검증 증거는 모델이 쓴 글이 아니라 에이전트가 건드릴 수 없는 곳(CI, 테스트 실행 기록)에서 나와야 한다.
+
+## 그래도 절차가 필요한 경우
+
+여기까지만 읽으면 프롬프트 한 줄이 낫다는 결론으로 가기 쉽다. Aleksei Aleinikov가 12월 24일에 올린 [32회 실험](https://www.alekseialeinikov.com/en/blog/topics/programming/spec-kit-vs-openspec-vs-bmad)이 이 부분을 잘 보여 준다. 구독 요금제 중간 변경(`changePlan`) 기능 하나를 Spec Kit 1.5.1, OpenSpec 2.4.2, BMAD 7.3.0, 도구 없음으로 맡기고, 에이전트가 본 적 없는 인수 테스트 36개로 채점했다.
+
+| 조건 | 결과 |
+|---|---|
+| 요구사항 약 500단어, 24회 | 전부 36개 통과(864 중 864). 도구를 쓰면 중간급 모델에서 토큰이 BMAD +40%, OpenSpec +63%, Spec Kit +89% 더 들었다 |
+| 요구사항 네 문장, 8회(방식별 2회) | 같은 고객 요금이 955.23(4회), 17.38(2회), 0원 등 세 가지로 갈렸다 |
+
+자세히 적으면 도구가 없어도 같은 결과가 나왔고, 짧게 적으면 도구가 있어도 갈렸다. 세 요금 모두 "업그레이드는 즉시 적용"이라는 문장의 그럴듯한 해석이다. 에이전트가 추측한 내용은 명세에 적혀 있었지만, 실험에서는 에이전트가 사람에게 묻지 못하게 했고 단계 사이에 명세를 읽는 사람도 없었다. 글쓴이 스스로 이것이 무인 실행 조건이라 해석에 주의하라고 밝혔다.
+
+이 실험의 한계도 분명하다. 한 사람이 만든 티켓 하나, 방식별 2~3회라서 일반화할 수 없고, 에이전트가 읽고 고칠 사람이 있었다면 결과가 달랐을지는 알 수 없다. 그래도 "명세는 사람이 코드 전에 읽고 고칠 때 값을 한다"는 방향은 위의 AI-DLC 사례와 맞아떨어진다.
+
+## 만드는 쪽도 단계를 뺐다
+
+원문을 열어 확인한 것만 적는다.
+
+- **OpenAI**: [Harness engineering](https://openai.com/index/harness-engineering/) 글에서 "하나의 큰 AGENTS.md" 방식이 예측 가능한 방식으로 실패했다고 쓰고, AGENTS.md를 백과사전이 아니라 목차로 취급하게 되었다. 약 100줄짜리 짧은 AGENTS.md가 지도 역할을 하고 자세한 지식은 `docs/`에 둔다.
+- **Anthropic**: [Harness design for long-running application development](https://www.anthropic.com/engineering/harness-design-long-running-apps)에서 하네스의 모든 구성 요소는 "모델이 혼자 못 하는 것"에 대한 가정이며, 모델이 좋아지면 그 가정이 낡을 수 있어 다시 시험해 보라고 한다. 실제로 Opus 4.5가 나온 뒤에는 컨텍스트 리셋을, Opus 4.6이 나온 뒤에는 스프린트 분할을 뺐고, 평가는 스프린트마다가 아니라 마지막에 한 번으로 줄였다. 모델 능력의 경계에 있는 작업에서는 평가자가 여전히 도움이 되었고, 경계 안쪽 작업에서는 불필요한 비용이 되었다고 한다.
+- **gstack**: [cut-skills](https://github.com/garrytan/gstack/blob/main/docs/cut-skills.md) 문서에 스킬 없이 평범하게 부탁한 경우와 비교해 지면 지운다는 규칙이 있다. `/qa`는 6개 앱 54회 실행에서 심어 둔 버그 60개 중 57개를 찾았고, 스킬 없는 Claude Code도 57개를 찾았다. 비용은 스킬을 쓴 쪽이 한 번에 약 $0.80, 안 쓴 쪽이 약 $0.42였다. 이 문서 자체가 심어 둔 버그가 너무 쉬워 차이를 못 보여 줬을 수 있다고 한계도 적어 두었다.
+- **Freehand**: arXiv의 [The Bitter Lesson Comes to Agent Harnesses](https://arxiv.org/abs/2612.02442)는 셸과 기억만 주고 나머지를 모델에 맡기는 하네스를 제안한다. 초록은 약한 모델에게 사전 설정은 목발이지만 최상위 모델에게는 새장이 된다고 표현한다. 초록만 읽었고 실험 수치는 대조하지 못했다.
+
+한편 늘어나는 부분도 있다. BMAD 7.0(2026-11-29 릴리스), AI-DLC 2.12(2026-12-09)에는 여러 사람이나 팀이 같은 작업을 나눠 맡는 협업 기능이 들어갔다고 원 글이 소개한다. 릴리스 날짜는 확인했지만 기능 내용은 릴리스 노트를 열어 보지 못했다. 방향을 요약하면, 에이전트에게 일하는 법을 가르치는 부분은 줄고 사람들 사이에 결정을 맞추는 부분이 늘고 있다.
+
+## 내 작업에 들일지 정하는 방법
+
+desty 글이 권하는 방법이 가장 현실적이라 그대로 옮겨 둔다. **이미 끝낸 작은 작업 하나**를 같은 커밋에서 두 번 다시 맡긴다. 답을 알고 있으니 결과를 판단하기 쉽다.
+
+1. 도구 없이, 요청 끝에 "코드를 쓰기 전에 가정을 목록으로 적고 멈춰라"만 덧붙인다.
+2. 도구의 가장 짧은 경로로 맡긴다(AI-DLC라면 `express`).
+
+그리고 아래를 비교한다.
+
+| 비교 항목 | 재는 법 |
+|---|---|
+| 토큰과 걸린 시간 | 하네스가 보고하는 합계. 고정 비용이 포함되므로 실제 차이는 더 크다 |
+| 사람이 응답한 횟수 | 직접 센다 |
+| 병합 전에 고친 문제 수 | 에이전트의 보고가 아니라 직접 돌린 테스트와 리뷰로 센다 |
+| 도구가 만든 문서 중 실제로 읽고 고친 것 | 읽지 않은 문서가 있으면 그 문서를 만드는 단계부터 끈다 |
+
+해석은 이렇게 한다.
+
+- 가정 목록만 보고 잘못된 추측을 모두 잡았다면, 그 크기의 작업에는 도구가 필요 없다.
+- 도구 쪽에서 문제가 확실히 줄었다면 여러 사람이 얽힌 더 큰 작업으로 한 번 더 비교한다.
+- 규제가 있어 모든 단계의 기록이 필요한 조직이라면 느려도 승인 기록이 값어치일 수 있다.
+
+## 정리
+
+- 절차의 양이 품질을 보장하지 않는다. 승인이 24번이면 24번 읽는 사람은 드물다.
+- 문서는 사람이 읽고 고칠 때만 값을 한다. 읽지 않을 문서는 토큰만 쓴다.
+- 검증은 모델의 보고가 아니라 에이전트가 건드릴 수 없는 곳의 실행 기록으로 한다.
+- 절차의 각 단계는 "모델이 이건 혼자 못 한다"는 가정이다. 모델이 바뀔 때마다 그 가정을 다시 시험한다.
+- 요구사항이 모호하면 모델이 똑똑해져도 해결되지 않는다. 955.23을 받을지 17.38을 받을지는 사람이 정할 일이다.
+
+## 참고 자료
+
+- desty, [AI 개발 프로세스 도구 1년 반](https://desty.github.io/blog/104-ai-dlc-tools-what-they-built-and-cut/)
+- awslabs/aidlc-workflows 이슈 [#1209](https://github.com/awslabs/aidlc-workflows/issues/1209), [#1330](https://github.com/awslabs/aidlc-workflows/issues/1330), [#4126](https://github.com/awslabs/aidlc-workflows/issues/4126), [#801](https://github.com/awslabs/aidlc-workflows/issues/801), [#943](https://github.com/awslabs/aidlc-workflows/issues/943)
+- Aleksei Aleinikov, [Spec Kit vs OpenSpec vs BMAD: I Ran the Same Ticket 32 Times](https://www.alekseialeinikov.com/en/blog/topics/programming/spec-kit-vs-openspec-vs-bmad)
+- OpenAI, [Harness engineering](https://openai.com/index/harness-engineering/)
+- Anthropic, [Harness design for long-running application development](https://www.anthropic.com/engineering/harness-design-long-running-apps)
+- garrytan/gstack, [cut-skills](https://github.com/garrytan/gstack/blob/main/docs/cut-skills.md)
+- Zeng et al., [The Bitter Lesson Comes to Agent Harnesses](https://arxiv.org/abs/2612.02442)
