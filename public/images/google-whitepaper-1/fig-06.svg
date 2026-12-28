@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" width="960" height="560" role="img" font-family="Pretendard, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif">
+  <title>Agent Gateway 컨트롤 플레인</title>
+  <desc>사용자 프롬프트와 UI, 에이전트와 도구(MCP), 에이전트 간(A2A), LM 추론 요청이 모두 Agent Gateway로 들어가고, 게이트웨이는 인증·인가, 런타임 정책, 로그·지표·trace를 맡으며 Agent Registry를 참조한다.</desc>
+  <rect width="960" height="560" fill="#FFFFFF"/>
+  <defs>
+    <marker id="a6" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#64748B"/>
+    </marker>
+  </defs>
+  <text x="40" y="48" font-size="26" font-weight="700" fill="#0F172A">모든 에이전트 트래픽이 지나는 컨트롤 플레인</text>
+
+  <rect x="40" y="84" width="340" height="56" rx="12" fill="#F1F5F9" stroke="#94A3B8" stroke-width="2"/>
+  <text x="210" y="120" text-anchor="middle" font-size="20" fill="#0F172A">사용자 프롬프트 / UI</text>
+  <rect x="40" y="156" width="340" height="56" rx="12" fill="#F1F5F9" stroke="#94A3B8" stroke-width="2"/>
+  <text x="210" y="192" text-anchor="middle" font-size="20" fill="#0F172A">에이전트 → 도구 (MCP)</text>
+  <rect x="40" y="228" width="340" height="56" rx="12" fill="#F1F5F9" stroke="#94A3B8" stroke-width="2"/>
+  <text x="210" y="264" text-anchor="middle" font-size="20" fill="#0F172A">에이전트 → 에이전트 (A2A)</text>
+  <rect x="40" y="300" width="340" height="56" rx="12" fill="#F1F5F9" stroke="#94A3B8" stroke-width="2"/>
+  <text x="210" y="336" text-anchor="middle" font-size="20" fill="#0F172A">LM 추론 요청</text>
+
+  <line x1="384" y1="112" x2="556" y2="190" stroke="#64748B" stroke-width="2.5" marker-end="url(#a6)"/>
+  <line x1="384" y1="184" x2="556" y2="212" stroke="#64748B" stroke-width="2.5" marker-end="url(#a6)"/>
+  <line x1="384" y1="256" x2="556" y2="234" stroke="#64748B" stroke-width="2.5" marker-end="url(#a6)"/>
+  <line x1="384" y1="328" x2="556" y2="256" stroke="#64748B" stroke-width="2.5" marker-end="url(#a6)"/>
+
+  <rect x="560" y="84" width="360" height="272" rx="12" fill="#DBEAFE" stroke="#2563EB" stroke-width="2"/>
+  <text x="740" y="146" text-anchor="middle" font-size="22" font-weight="700" fill="#0F172A">Agent Gateway</text>
+  <text x="740" y="202" text-anchor="middle" font-size="20" fill="#0F172A">인증과 인가 (authN, authZ)</text>
+  <text x="740" y="250" text-anchor="middle" font-size="20" fill="#0F172A">런타임 정책 집행</text>
+  <text x="740" y="298" text-anchor="middle" font-size="20" fill="#0F172A">로그, 지표, trace</text>
+
+  <line x1="740" y1="358" x2="740" y2="404" stroke="#64748B" stroke-width="2.5" marker-end="url(#a6)"/>
+  <text x="756" y="388" font-size="18" fill="#475569">참조</text>
+
+  <rect x="560" y="408" width="360" height="124" rx="12" fill="#DCFCE7" stroke="#16A34A" stroke-width="2"/>
+  <text x="740" y="446" text-anchor="middle" font-size="22" font-weight="700" fill="#0F172A">Agent Registry</text>
+  <text x="740" y="480" text-anchor="middle" font-size="20" fill="#0F172A">에이전트, 도구, 스킬</text>
+  <text x="740" y="508" text-anchor="middle" font-size="20" fill="#0F172A">버전, 보안 검토</text>
+</svg>

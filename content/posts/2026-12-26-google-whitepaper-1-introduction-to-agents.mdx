@@ -272,28 +272,15 @@ Agent Ops 절의 가장 실용적인 문장은 "피드백을 영구 테스트 �
 
 에이전트에 힘을 주는 만큼 위험도 커진다. 논문이 꼽는 주요 보안 우려는 의도치 않거나 해로운 "rogue actions"와 민감 데이터 노출이다. 에이전트에게 일을 하기에 충분히 길되 차도로 뛰어들지는 못할 만큼 짧은 목줄을 주어야 한다고 표현한다 (PDF p.35). 모델의 판단만 믿을 수 없는 이유로는 prompt injection으로 조작될 수 있다는 점을 들며, 권고는 하이브리드 defense-in-depth다 (PDF p.35).
 
-```text
- Agent proposes an action (tool call, plan)
-        |
-        v
- +------------------------------------------+
- | Layer 1: deterministic guardrails        |
- |  hard-coded rules outside the model      |
- |  (spend limit, confirm before API call)  |
- +------------------------------------------+
-        |  passes
-        v
- +------------------------------------------+
- | Layer 2: reasoning-based defenses        |
- |  adversarial training, guard models      |
- |  review the plan before execution        |
- +------------------------------------------+
-        |  passes
-        v
-     Execute        (flagged: block or ask a human)
-```
+<Figure
+  src="/images/google-whitepaper-1/fig-05.svg"
+  alt="에이전트가 제안한 행동이 결정론적 가드레일과 추론 기반 방어를 차례로 통과하면 실행되고, 걸리면 차단하거나 사람에게 확인을 요청하는 흐름"
+  caption="그림 5. 두 계층 방어 (필자 정리, PDF p.35 기반)"
+  width={960}
+  height={600}
+/>
 
-위 구조는 PDF p.35의 두 계층 설명을 필자가 도식화한 것이다. 첫째 계층은 모델 추론 밖에서 보안 병목점 역할을 하는 하드코딩된 규칙으로, 예컨대 100달러가 넘는 구매를 막거나 외부 API와 상호작용하기 전에 명시적 사용자 확인을 요구하는 정책 엔진이다. 예측 가능하고 감사 가능한 한계를 준다. 둘째 계층은 AI로 AI를 지키는 추론 기반 방어로, 적대적 훈련으로 모델을 공격에 더 강하게 만들고, 작은 전문 "가드 모델"이 실행 전에 에이전트의 계획을 검토해 위험하거나 정책에 어긋난 단계를 표시한다.
+위 그림은 PDF p.35의 두 계층 설명을 필자가 도식화한 것이다. 첫째 계층은 모델 추론 밖에서 보안 병목점 역할을 하는 하드코딩된 규칙으로, 예컨대 100달러가 넘는 구매를 막거나 외부 API와 상호작용하기 전에 명시적 사용자 확인을 요구하는 정책 엔진이다. 예측 가능하고 감사 가능한 한계를 준다. 둘째 계층은 AI로 AI를 지키는 추론 기반 방어로, 적대적 훈련으로 모델을 공격에 더 강하게 만들고, 작은 전문 "가드 모델"이 실행 전에 에이전트의 계획을 검토해 위험하거나 정책에 어긋난 단계를 표시한다.
 
 ### Agent Identity, 새로운 주체 유형
 
@@ -349,24 +336,15 @@ def guarded_tool_call(tool, args, state):
 
 논문은 수천 대의 자율주행차가 신호등, 번호판, 중앙 관제 없이 움직이는 도시 비유로 "agent sprawl"을 설명하고, 모든 에이전트 트래픽의 필수 진입점이 되는 중앙 게이트웨이를 해법으로 제시한다. 대상 트래픽은 사용자와 에이전트 사이 프롬프트와 UI 상호작용, 에이전트와 도구 사이의 MCP 호출, 에이전트 간 A2A 협업, LM에 대한 직접 추론 요청이다 (PDF p.41).
 
-```text
- user prompts / UI ------------+
- agent to tool (MCP) ----------+      +-----------------------+
- agent to agent (A2A) ---------+----> |    Agent Gateway      |
- inference requests to LMs ----+      |  authN and authZ      |
-                                      |  runtime policy       |
-                                      |  logs, metrics, trace |
-                                      +-----------+-----------+
-                                                  | consults
-                                                  v
-                                      +-----------------------+
-                                      |    Agent Registry     |
-                                      |  agents, tools, skills|
-                                      |  versions, reviews    |
-                                      +-----------------------+
-```
+<Figure
+  src="/images/google-whitepaper-1/fig-06.svg"
+  alt="사용자 프롬프트, 도구 호출, 에이전트 간 협업, LM 추론 요청이 모두 Agent Gateway를 거치고 게이트웨이가 Agent Registry를 참조하는 구조"
+  caption="그림 6. Agent Gateway와 Agent Registry (필자 정리, PDF p.41~p.42 기반)"
+  width={960}
+  height={560}
+/>
 
-위 도표는 PDF p.41, p.42의 설명을 바탕으로 필자가 그린 것이다. 컨트롤 플레인의 두 기능은 다음과 같다.
+위 그림은 PDF p.41, p.42의 설명을 바탕으로 필자가 그린 것이다. 컨트롤 플레인의 두 기능은 다음과 같다.
 
 1. **Runtime Policy Enforcement**: Agent Gateway가 인증("이 행위자를 아는가")과 인가("권한이 있는가")를 처리하는 아키텍처상의 병목점이다. 중앙 집중으로 공통 로그, 지표, trace를 얻어 "단일 유리창"이 된다 (PDF p.41).
 2. **Centralized Governance**: 정책 집행의 기준 정보를 주는 중앙 레지스트리, 즉 에이전트와 도구의 "엔터프라이즈 앱 스토어"다. 개발자는 기존 자산을 찾아 재사용하고, 관리자는 전체 인벤토리를 얻는다. 게시 전 보안 검토, 버전 관리, 어떤 사업부가 어떤 에이전트를 쓸 수 있는지에 대한 세밀한 정책을 가능하게 한다. Agent Registry는 내부 에이전트, 도구, 스킬(코드화된 워크플로를 위한 재사용 Skills 포함)을 모두 색인한다고 한다 (PDF p.41, p.42). 스킬이라는 단위가 따로 있다는 점은 시리즈 3편 [Agent Skills](/blog/2026-12-26-google-whitepaper-3-agent-skills/)와 이어진다.

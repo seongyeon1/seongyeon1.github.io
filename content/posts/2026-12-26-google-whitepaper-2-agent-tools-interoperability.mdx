@@ -87,13 +87,13 @@ PDF p.9에는 에이전트 지침 파일(AGENTS.MD)에 넣을 만한 태도가 "
 
 문서는 MCP 서버를 코딩 에이전트에 붙이는 과정을 Discovery, Configuration, Connection의 세 단계로 압축한다 (PDF p.10). 전통적 방식은 연결마다 REST 래퍼, API 키, 토큰 갱신 정책, JSON 파서를 손으로 짜는 "bespoke hardwiring"이고, MCP는 그것을 표준 소켓으로 대체한다는 설명이다.
 
-```text
- Discovery          Configuration            Connection
- find a server  --> scope and permissions --> handshake
- (3 sources)        env file for secrets      list tools,
-                    read/write limits         validate schema
-        (PDF p.11)        (PDF p.12)              (PDF p.12)
-```
+<Figure
+  src="/images/google-whitepaper-2/fig-05.svg"
+  alt="MCP 서버 온보딩의 세 단계: 서버 찾기, 범위와 권한 설정, 핸드셰이크와 스키마 검증"
+  caption="그림 2. MCP 서버 온보딩 세 단계 (필자 정리, PDF p.10-12 기반)"
+  width={960}
+  height={372}
+/>
 
 **Discovery 발견**
 
@@ -119,16 +119,15 @@ PDF p.9에는 에이전트 지침 파일(AGENTS.MD)에 넣을 만한 태도가 "
 
 MCP가 프로토타입 단계에서도 중요한 이유로 문서는 계산을 든다. 모델 N개(예로 Gemini 3.1 Pro, Gemini 3 Flash, Gemini 3.5 Flash, 로컬 오픈소스 모델)와 도구 M개(Jira, BigQuery, GitHub, Google Drive)를 모두 이어 보려면 조합마다 맞춤 코드가 필요하다. 5개 모델과 10개 도구면 50개의 통합 지점이다. 도구 API 하나가 바뀌면 여러 파서가 한꺼번에 깨진다 (PDF p.13). 표준이 있으면 이 복잡도가 곱셈에서 덧셈으로 줄어든다 (PDF p.13-14).
 
-```text
- Ad hoc                           With MCP
- Model A --- Tool 1               Model A --+            +-- Tool 1
- Model B --- Tool 2               Model B --+--- MCP ----+-- Tool 2
- Model C --- Tool 3               Model C --+            +-- Tool 3
- (every pair wired by hand)       (each side speaks MCP once)
- effort grows as N x M            effort grows as N + M
-```
+<Figure
+  src="/images/google-whitepaper-2/fig-06.svg"
+  alt="모델과 도구의 모든 조합을 손으로 잇는 N x M 방식과, 모두 MCP 한 곳에 연결하는 N + M 방식의 비교"
+  caption="그림 3. N x M 직접 연결과 N + M MCP 연결 (필자 정리, PDF p.13-14 기반)"
+  width={960}
+  height={536}
+/>
 
-이 그림은 문서 Snippet 1의 아이디어(PDF p.13)를 필자가 다시 그린 것이다. 모델 이름이나 도구 이름은 문서가 든 예일 뿐이며, 그 모델들의 성능 비교는 문서에 없다.
+위 그림은 문서 Snippet 1의 아이디어(PDF p.13)를 필자가 다시 그린 것이다. 모델 이름이나 도구 이름은 문서가 든 예일 뿐이며, 그 모델들의 성능 비교는 문서에 없다.
 
 ### 전송 방식 두 가지
 
@@ -206,7 +205,7 @@ MCP가 프로토타입 단계에서도 중요한 이유로 문서는 계산을 �
 <Figure
   src="/images/google-whitepaper-2/fig-02.svg"
   alt="단일 에이전트 모놀리스에서 내부 특화, 분산 멀티 에이전트로 나아가는 세 단계"
-  caption="그림 2. 모놀리스에서 분산 멀티 에이전트까지 (필자 정리, PDF p.18-22 기반)"
+  caption="그림 4. 모놀리스에서 분산 멀티 에이전트까지 (필자 정리, PDF p.18-22 기반)"
   width={960}
   height={520}
 />
@@ -242,7 +241,7 @@ PDF p.23의 첫머리에는 외부 평으로 보이는 인용이 하나 붙어 �
 <Figure
   src="/images/google-whitepaper-2/fig-03.svg"
   alt="도구 호출은 요청과 결과로 끝나고 에이전트 위임은 되묻기를 포함해 여러 턴이 오가는 시퀀스 비교"
-  caption="그림 3. 도구 호출과 에이전트 위임의 메시지 흐름 (필자 정리, PDF p.23-24 기반)"
+  caption="그림 5. 도구 호출과 에이전트 위임의 메시지 흐름 (필자 정리, PDF p.23-24 기반)"
   width={960}
   height={548}
 />
@@ -338,16 +337,15 @@ Generative UI는 LLM이 사용자 의도와 맥락에 맞춰 런타임에 UI를 
 - 신뢰된 카탈로그의 컴포넌트(버튼, 텍스트 필드, 카드, 자사 차트 등)를 요청하고, 클라이언트가 자기 컴포넌트 라이브러리로 렌더링한다.
 - 카탈로그는 무엇이 가능한지를 정의하고, 에이전트는 어떻게 배치할지를 정하며, 클라이언트가 최종 구조를 조립한다.
 
-```text
-  Catalog (trusted components)
-     |  defines what is allowed
-     v
-  Agent  --- declares layout intent (A2UI message) --->  Client renderer
-  (no code, no pixels)                                   (own components:
-                                                          React, Flutter...)
-```
+<Figure
+  src="/images/google-whitepaper-2/fig-07.svg"
+  alt="신뢰된 카탈로그가 허용 범위를 정하고, 에이전트가 A2UI 메시지로 레이아웃 의도만 선언하면 클라이언트 렌더러가 자체 컴포넌트로 그리는 흐름"
+  caption="그림 6. A2UI의 안전 모델 (필자 정리, PDF p.33 기반)"
+  width={960}
+  height={430}
+/>
 
-이 그림은 PDF p.33의 서술을 필자가 도식화한 것이다.
+위 그림은 PDF p.33의 서술을 필자가 도식화한 것이다.
 
 ### 기본 카탈로그와 자체 카탈로그
 
@@ -394,17 +392,13 @@ A2UI는 프로토타입과 데모용으로 18개의 기본 컴포넌트 카탈�
 
 결론 규칙은 이렇다. 인터랙션이나 시각화가 원시 데이터 이상의 가치를 더할 때 A2UI를 쓰고, 패턴은 레이아웃 결정을 누가 소유하는가(LLM, 곧 의도 기반이냐 결정적 템플릿, 곧 입력 기반이냐)로 고른다 (PDF p.38).
 
-```text
- who owns the layout decision?
-
-   LLM (intent-driven)               Tool (input-driven)
-   user asks "compare"               user asks "my dashboard"
-        |                                  |
-   model emits A2UI                   tool returns fixed A2UI
-   (flexible, costs tokens)           (template, no UI tokens)
-        |                                  |
-        +------> validate ------> client renders <---- data bound by path
-```
+<Figure
+  src="/images/google-whitepaper-2/fig-08.svg"
+  alt="레이아웃을 LLM이 소유하면 모델이 A2UI를 생성해 검증하고, 도구가 소유하면 고정 A2UI를 반환하며, 둘 다 클라이언트가 렌더링하는 두 패턴"
+  caption="그림 7. A2UI를 만드는 두 가지 패턴 (필자 정리, PDF p.35-38 기반)"
+  width={960}
+  height={600}
+/>
 
 위 그림은 PDF p.35-38의 설명을 필자가 정리한 것이다.
 
@@ -469,7 +463,7 @@ AP2의 설명은 세 요소로 구성된다 (PDF p.46).
 <Figure
   src="/images/google-whitepaper-2/fig-04.svg"
   alt="사람의 규칙 서명, UCP 주문 구성, AP2 서명 증명과 은행 검증, 규칙 위반 시 차단으로 이어지는 흐름"
-  caption="그림 4. 야식 시나리오의 UCP와 AP2 분업 (필자 정리, PDF p.45-46 기반)"
+  caption="그림 8. 야식 시나리오의 UCP와 AP2 분업 (필자 정리, PDF p.45-46 기반)"
   width={960}
   height={616}
 />

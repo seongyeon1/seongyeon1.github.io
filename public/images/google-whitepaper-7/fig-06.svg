@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 360" width="960" height="360" role="img" font-family="Pretendard, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif">
+<title>테스트 실패가 모델로 돌아오는 피드백 루프</title>
+<desc>모델이 코드를 샌드박스로 보내고, 샌드박스에서 테스트를 실행해 결과가 나온다. 테스트가 실패하면 오케스트레이션이 오류를 잡아 모델에 돌려보내 다시 시도시킨다.</desc>
+<defs>
+<marker id="b1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#64748B"/></marker>
+<marker id="b2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#D97706"/></marker>
+</defs>
+<rect width="960" height="360" fill="#FFFFFF"/>
+<text x="40" y="48" font-size="26" font-weight="700" fill="#0F172A">테스트 실패가 모델로 돌아오는 피드백 루프</text>
+
+<rect x="40" y="90" width="200" height="100" rx="12" fill="#DBEAFE" stroke="#2563EB" stroke-width="2"/>
+<text x="140" y="132" font-size="22" font-weight="700" fill="#0F172A" text-anchor="middle">모델</text>
+<text x="140" y="164" font-size="18" fill="#475569" text-anchor="middle">model</text>
+
+<rect x="380" y="90" width="200" height="100" rx="12" fill="#DCFCE7" stroke="#16A34A" stroke-width="2"/>
+<text x="480" y="132" font-size="22" font-weight="700" fill="#0F172A" text-anchor="middle">샌드박스</text>
+<text x="480" y="164" font-size="18" fill="#475569" text-anchor="middle">sandbox</text>
+
+<rect x="720" y="90" width="200" height="100" rx="12" fill="#F1F5F9" stroke="#94A3B8" stroke-width="2"/>
+<text x="820" y="132" font-size="22" font-weight="700" fill="#0F172A" text-anchor="middle">테스트 결과</text>
+<text x="820" y="164" font-size="18" fill="#475569" text-anchor="middle">results</text>
+
+<line x1="242" y1="140" x2="378" y2="140" stroke="#64748B" stroke-width="2.5" marker-end="url(#b1)"/>
+<text x="310" y="124" font-size="18" fill="#475569" text-anchor="middle">코드</text>
+<line x1="582" y1="140" x2="718" y2="140" stroke="#64748B" stroke-width="2.5" marker-end="url(#b1)"/>
+<text x="650" y="124" font-size="18" fill="#475569" text-anchor="middle">테스트 실행</text>
+
+<path d="M820,192 L820,262 L140,262 L140,194" fill="none" stroke="#D97706" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#b2)"/>
+<text x="480" y="302" font-size="18" fill="#475569" text-anchor="middle">오케스트레이션이 오류를 잡아 모델에 돌려보내 다시 시도시킴</text>
+</svg>

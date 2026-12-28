@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 372" width="960" height="372" role="img">
+  <title>MCP 서버 세 단계 온보딩</title>
+  <desc>Discovery에서 서버를 찾고, Configuration에서 범위와 권한을 정하고, Connection에서 핸드셰이크로 도구 목록을 조회하고 스키마를 검증하는 세 단계</desc>
+  <rect width="960" height="372" fill="#FFFFFF"/>
+  <defs>
+    <marker id="a5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#64748B"/></marker>
+  </defs>
+  <g font-family="Pretendard, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif">
+    <text x="40" y="48" font-size="26" font-weight="700" fill="#0F172A">MCP 서버를 붙이는 세 단계</text>
+
+    <rect x="40" y="80" width="256" height="240" rx="12" fill="#DBEAFE" stroke="#2563EB" stroke-width="2"/>
+    <text x="168" y="118" font-size="22" font-weight="700" fill="#0F172A" text-anchor="middle">1. Discovery</text>
+    <text x="168" y="146" font-size="18" fill="#475569" text-anchor="middle">발견</text>
+    <line x1="64" y1="164" x2="272" y2="164" stroke="#94A3B8" stroke-width="2"/>
+    <text x="168" y="202" font-size="20" fill="#0F172A" text-anchor="middle">서버 찾기</text>
+    <text x="168" y="234" font-size="20" fill="#0F172A" text-anchor="middle">(출처 3가지)</text>
+    <text x="168" y="298" font-size="17" fill="#475569" text-anchor="middle">PDF p.11</text>
+
+    <rect x="352" y="80" width="256" height="240" rx="12" fill="#DBEAFE" stroke="#2563EB" stroke-width="2"/>
+    <text x="480" y="118" font-size="22" font-weight="700" fill="#0F172A" text-anchor="middle">2. Configuration</text>
+    <text x="480" y="146" font-size="18" fill="#475569" text-anchor="middle">설정</text>
+    <line x1="376" y1="164" x2="584" y2="164" stroke="#94A3B8" stroke-width="2"/>
+    <text x="480" y="202" font-size="20" fill="#0F172A" text-anchor="middle">범위와 권한 정하기</text>
+    <text x="480" y="234" font-size="20" fill="#0F172A" text-anchor="middle">시크릿은 환경 파일</text>
+    <text x="480" y="266" font-size="20" fill="#0F172A" text-anchor="middle">읽기·쓰기 한도</text>
+    <text x="480" y="298" font-size="17" fill="#475569" text-anchor="middle">PDF p.12</text>
+
+    <rect x="664" y="80" width="256" height="240" rx="12" fill="#DBEAFE" stroke="#2563EB" stroke-width="2"/>
+    <text x="792" y="118" font-size="22" font-weight="700" fill="#0F172A" text-anchor="middle">3. Connection</text>
+    <text x="792" y="146" font-size="18" fill="#475569" text-anchor="middle">연결</text>
+    <line x1="688" y1="164" x2="896" y2="164" stroke="#94A3B8" stroke-width="2"/>
+    <text x="792" y="202" font-size="20" fill="#0F172A" text-anchor="middle">핸드셰이크</text>
+    <text x="792" y="234" font-size="20" fill="#0F172A" text-anchor="middle">도구 목록 조회,</text>
+    <text x="792" y="266" font-size="20" fill="#0F172A" text-anchor="middle">스키마 검증</text>
+    <text x="792" y="298" font-size="17" fill="#475569" text-anchor="middle">PDF p.12</text>
+
+    <line x1="300" y1="200" x2="348" y2="200" stroke="#64748B" stroke-width="2.5" marker-end="url(#a5)"/>
+    <line x1="612" y1="200" x2="660" y2="200" stroke="#64748B" stroke-width="2.5" marker-end="url(#a5)"/>
+  </g>
+</svg>

@@ -152,22 +152,13 @@ seriesOrder: 6
 
 문서는 Google의 Secure AI Agents 접근과 SAIF(Secure AI Framework)가 이를 **세 겹의 방어**로 다룬다고 소개한다 (PDF p.17).
 
-```text
-Layer 1  Policy Definition and System Instructions
-         "the agent's constitution": desired / undesired behavior
-              |
-              v
-Layer 2  Guardrails, Safeguards, Filtering  (hard-stop enforcement)
-         - input filtering (classifiers, Perspective API)
-         - Agent Gateway and output filtering (Model Armor)
-         - Human-in-the-Loop escalation for high-risk actions
-              |
-              v
-Layer 3  Continuous Assurance and Testing
-         - full re-run of evaluation on any model/safety change
-         - dedicated RAI tests (NPOV, Parity)
-         - proactive red teaming (manual + persona simulation)
-```
+<Figure
+  src="/images/google-whitepaper-6/fig-05.svg"
+  alt="정책 정의와 시스템 지시문, 가드레일과 필터링, 지속적 보증과 테스트의 세 계층이 위에서 아래로 이어지는 에이전트 보안의 세 겹 방어"
+  caption="그림 3. 에이전트 보안의 세 겹 방어 (필자 정리, PDF p.17-18 기반)"
+  width={960}
+  height={624}
+/>
 
 1. **정책 정의와 시스템 지시문.** 바람직한 행동과 그렇지 않은 행동을 정책으로 정의하고, 이를 System Instructions로 만들어 에이전트의 "헌법"으로 삼는다.
 2. **가드레일, 안전장치, 필터링.** 강제하는 층이다. 입력 필터링은 분류기와 Perspective API 같은 서비스로 악성 입력을 에이전트에 닿기 전에 차단한다. 출력 쪽은 Agent Platform의 내장 안전 필터가 유해 콘텐츠, PII, 정책 위반을 최종 점검하고, Agent Gateway와 Model Armor가 유해 콘텐츠, 프롬프트 인젝션, 도구 오염(tool poisoning), 민감 데이터 유출을 중앙에서 점검한다. 고위험이거나 모호한 행동은 시스템이 멈추고 사람에게 에스컬레이션해 검토와 승인을 받는다 (PDF p.17-18).
@@ -182,7 +173,7 @@ Layer 3  Continuous Assurance and Testing
 <Figure
   src="/images/google-whitepaper-6/fig-03.svg"
   alt="관측이 대응과 개선으로 이어지고 새 프로덕션 데이터가 다시 관측으로 돌아가는 Observe, Act, Evolve 순환 루프"
-  caption="그림 3. Observe, Act, Evolve 루프 (필자 정리, PDF p.19-24 기반)"
+  caption="그림 4. Observe, Act, Evolve 루프 (필자 정리, PDF p.19-24 기반)"
   width={960}
   height={440}
 />
@@ -314,7 +305,7 @@ root_agent = Agent(name="root_agent",
 <Figure
   src="/images/google-whitepaper-6/fig-04.svg"
   alt="고객이 매니저 에이전트와 A2A로 대화하고, 정비사 에이전트는 MCP로 도구를 쓰며 A2A로 외부 부품 공급사 에이전트에 주문하는 정비소 비유"
-  caption="그림 4. 정비소 비유로 보는 A2A와 MCP (필자 정리, PDF p.34-35 기반)"
+  caption="그림 5. 정비소 비유로 보는 A2A와 MCP (필자 정리, PDF p.34-35 기반)"
   width={960}
   height={592}
 />

@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 620" width="960" height="620" role="img" font-family="Pretendard, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif">
+  <title>표준 스킬 노드를 한 흐름으로 배열한 예</title>
+  <desc>사용자 의도가 Inversion, Generator, Reviewer &amp; Gate를 차례로 지난다. 검증에 실패하면 중단 또는 복구로 가고, 통과하면 Pipeline을 거쳐 다음 노드로 이어진다. Domain Context Wrapper는 어느 노드에든 참조 지식을 공급한다.</desc>
+  <rect width="960" height="620" fill="#FFFFFF"/>
+  <defs>
+    <marker id="a5" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#64748B"/>
+    </marker>
+  </defs>
+  <text x="40" y="48" font-size="26" font-weight="700" fill="#0F172A">표준 스킬 노드를 하나의 흐름으로 배열하면</text>
+
+  <!-- user intent -->
+  <rect x="355" y="72" width="240" height="40" rx="20" fill="#F1F5F9" stroke="#94A3B8" stroke-width="2"/>
+  <text x="475" y="99" font-size="20" font-weight="700" fill="#0F172A" text-anchor="middle">사용자 의도</text>
+  <line x1="475" y1="112" x2="475" y2="142" stroke="#64748B" stroke-width="2.5" marker-end="url(#a5)"/>
+
+  <!-- Inversion -->
+  <rect x="310" y="144" width="330" height="64" rx="12" fill="#FEF3C7" stroke="#D97706" stroke-width="2"/>
+  <text x="332" y="173" font-size="22" font-weight="700" fill="#0F172A">Inversion</text>
+  <text x="332" y="197" font-size="17" fill="#475569">먼저 모호한 점을 되묻는다</text>
+  <line x1="475" y1="208" x2="475" y2="238" stroke="#64748B" stroke-width="2.5" marker-end="url(#a5)"/>
+
+  <!-- Generator -->
+  <rect x="310" y="240" width="330" height="64" rx="12" fill="#DBEAFE" stroke="#2563EB" stroke-width="2"/>
+  <text x="332" y="269" font-size="22" font-weight="700" fill="#0F172A">Generator</text>
+  <text x="332" y="293" font-size="17" fill="#475569">구조화된 산출물을 만든다</text>
+  <line x1="640" y1="272" x2="668" y2="272" stroke="#94A3B8" stroke-width="2"/>
+  <text x="680" y="262" font-size="17" fill="#475569">파일 경로나 스키마</text>
+  <text x="680" y="284" font-size="17" fill="#475569">참조를 넘기고,</text>
+  <text x="680" y="306" font-size="17" fill="#475569">페이로드는 넘기지 않음</text>
+  <line x1="475" y1="304" x2="475" y2="334" stroke="#64748B" stroke-width="2.5" marker-end="url(#a5)"/>
+
+  <!-- Reviewer & Gate -->
+  <rect x="310" y="336" width="330" height="64" rx="12" fill="#DCFCE7" stroke="#16A34A" stroke-width="2"/>
+  <text x="332" y="365" font-size="22" font-weight="700" fill="#0F172A">Reviewer &amp; Gate</text>
+  <text x="332" y="389" font-size="17" fill="#475569">결정적 검증</text>
+
+  <!-- fail branch -->
+  <line x1="640" y1="368" x2="698" y2="368" stroke="#64748B" stroke-width="2.5" marker-end="url(#a5)"/>
+  <text x="669" y="356" font-size="18" font-weight="700" fill="#DC2626" text-anchor="middle">실패</text>
+  <rect x="700" y="336" width="220" height="64" rx="12" fill="#FEE2E2" stroke="#DC2626" stroke-width="2"/>
+  <text x="722" y="365" font-size="22" font-weight="700" fill="#0F172A">중단 / 복구</text>
+  <text x="722" y="389" font-size="17" fill="#475569">stop / recover</text>
+
+  <!-- pass -->
+  <line x1="475" y1="400" x2="475" y2="442" stroke="#64748B" stroke-width="2.5" marker-end="url(#a5)"/>
+  <text x="495" y="427" font-size="18" font-weight="700" fill="#16A34A">통과</text>
+
+  <!-- Pipeline -->
+  <rect x="310" y="444" width="330" height="64" rx="12" fill="#F1F5F9" stroke="#94A3B8" stroke-width="2"/>
+  <text x="332" y="473" font-size="22" font-weight="700" fill="#0F172A">Pipeline</text>
+  <text x="332" y="497" font-size="17" fill="#475569">선형 경로를 조율한다</text>
+  <line x1="475" y1="508" x2="475" y2="538" stroke="#64748B" stroke-width="2.5" marker-end="url(#a5)"/>
+  <rect x="355" y="540" width="240" height="40" rx="20" fill="#F1F5F9" stroke="#94A3B8" stroke-width="2"/>
+  <text x="475" y="567" font-size="20" font-weight="700" fill="#0F172A" text-anchor="middle">다음 노드 ...</text>
+
+  <!-- Domain Context Wrapper -->
+  <rect x="40" y="144" width="210" height="364" rx="12" fill="#F1F5F9" stroke="#94A3B8" stroke-width="2" stroke-dasharray="8 6"/>
+  <text x="145" y="296" font-size="20" font-weight="700" fill="#0F172A" text-anchor="middle">Domain Context</text>
+  <text x="145" y="322" font-size="20" font-weight="700" fill="#0F172A" text-anchor="middle">Wrapper</text>
+  <text x="145" y="356" font-size="17" fill="#475569" text-anchor="middle">참조 지식을 어느</text>
+  <text x="145" y="378" font-size="17" fill="#475569" text-anchor="middle">노드에든 공급한다</text>
+  <line x1="250" y1="176" x2="308" y2="176" stroke="#64748B" stroke-width="2.5" stroke-dasharray="6 5" marker-end="url(#a5)"/>
+  <line x1="250" y1="272" x2="308" y2="272" stroke="#64748B" stroke-width="2.5" stroke-dasharray="6 5" marker-end="url(#a5)"/>
+  <line x1="250" y1="368" x2="308" y2="368" stroke="#64748B" stroke-width="2.5" stroke-dasharray="6 5" marker-end="url(#a5)"/>
+  <line x1="250" y1="476" x2="308" y2="476" stroke="#64748B" stroke-width="2.5" stroke-dasharray="6 5" marker-end="url(#a5)"/>
+</svg>

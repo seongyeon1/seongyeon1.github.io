@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 624" width="960" height="624" role="img">
+<title>에이전트 보안의 세 겹 방어</title>
+<desc>정책 정의와 시스템 지시문, 가드레일과 필터링(입력 필터링, 출력 필터링, 사람 에스컬레이션), 지속적 보증과 테스트(전체 평가 재실행, RAI 전용 테스트, 레드팀)의 세 계층이 위에서 아래로 이어지는 구조</desc>
+<rect width="960" height="624" fill="#FFFFFF"/>
+<defs>
+<marker id="a5" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 L8 4 L0 8 z" fill="#64748B"/></marker>
+</defs>
+<g font-family="Pretendard, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif" fill="#0F172A">
+<text x="40" y="48" font-size="26" font-weight="700">에이전트 보안의 세 겹 방어</text>
+
+<rect x="40" y="76" width="880" height="80" rx="12" fill="#DBEAFE" stroke="#2563EB" stroke-width="2"/>
+<text x="64" y="110" font-size="22" font-weight="700">계층 1. 정책 정의와 시스템 지시문</text>
+<text x="64" y="138" font-size="18" fill="#475569">에이전트의 "헌법": 바람직한 행동과 그렇지 않은 행동을 정의</text>
+
+<line x1="480" y1="158" x2="480" y2="188" stroke="#64748B" stroke-width="2.5" marker-end="url(#a5)"/>
+
+<rect x="40" y="190" width="880" height="184" rx="12" fill="#DCFCE7" stroke="#16A34A" stroke-width="2"/>
+<text x="64" y="226" font-size="22" font-weight="700">계층 2. 가드레일, 안전장치, 필터링</text>
+<text x="64" y="254" font-size="18" fill="#475569">강제하는 층 (hard-stop enforcement)</text>
+
+<rect x="64" y="266" width="266" height="92" rx="12" fill="#FFFFFF" stroke="#16A34A" stroke-width="2"/>
+<text x="197" y="294" font-size="19" font-weight="700" text-anchor="middle">입력 필터링</text>
+<text x="197" y="320" font-size="17" fill="#475569" text-anchor="middle">분류기, Perspective API</text>
+<text x="197" y="342" font-size="17" fill="#475569" text-anchor="middle">에이전트 도달 전 차단</text>
+
+<rect x="347" y="266" width="266" height="92" rx="12" fill="#FFFFFF" stroke="#16A34A" stroke-width="2"/>
+<text x="480" y="294" font-size="19" font-weight="700" text-anchor="middle">출력 필터링</text>
+<text x="480" y="320" font-size="17" fill="#475569" text-anchor="middle">Agent Gateway,</text>
+<text x="480" y="342" font-size="17" fill="#475569" text-anchor="middle">Model Armor</text>
+
+<rect x="630" y="266" width="266" height="92" rx="12" fill="#FFFFFF" stroke="#16A34A" stroke-width="2"/>
+<text x="763" y="294" font-size="19" font-weight="700" text-anchor="middle">사람 에스컬레이션</text>
+<text x="763" y="320" font-size="17" fill="#475569" text-anchor="middle">고위험 행동은 멈추고</text>
+<text x="763" y="342" font-size="17" fill="#475569" text-anchor="middle">사람이 검토, 승인</text>
+
+<line x1="480" y1="376" x2="480" y2="406" stroke="#64748B" stroke-width="2.5" marker-end="url(#a5)"/>
+
+<rect x="40" y="408" width="880" height="184" rx="12" fill="#EDE9FE" stroke="#7C3AED" stroke-width="2"/>
+<text x="64" y="444" font-size="22" font-weight="700">계층 3. 지속적 보증과 테스트</text>
+<text x="64" y="472" font-size="18" fill="#475569">안전은 일회성 설정이 아니라 계속 평가하고 보완하는 일</text>
+
+<rect x="64" y="484" width="266" height="92" rx="12" fill="#FFFFFF" stroke="#7C3AED" stroke-width="2"/>
+<text x="197" y="512" font-size="19" font-weight="700" text-anchor="middle">전체 평가 재실행</text>
+<text x="197" y="538" font-size="17" fill="#475569" text-anchor="middle">모델이나 안전 시스템이</text>
+<text x="197" y="560" font-size="17" fill="#475569" text-anchor="middle">바뀔 때마다</text>
+
+<rect x="347" y="484" width="266" height="92" rx="12" fill="#FFFFFF" stroke="#7C3AED" stroke-width="2"/>
+<text x="480" y="512" font-size="19" font-weight="700" text-anchor="middle">RAI 전용 테스트</text>
+<text x="480" y="538" font-size="17" fill="#475569" text-anchor="middle">NPOV, Parity 평가</text>
+<text x="480" y="560" font-size="17" fill="#475569" text-anchor="middle">전용 데이터셋, 시뮬레이션</text>
+
+<rect x="630" y="484" width="266" height="92" rx="12" fill="#FFFFFF" stroke="#7C3AED" stroke-width="2"/>
+<text x="763" y="512" font-size="19" font-weight="700" text-anchor="middle">능동적 레드팀</text>
+<text x="763" y="538" font-size="17" fill="#475569" text-anchor="middle">창의적 수동 테스트,</text>
+<text x="763" y="560" font-size="17" fill="#475569" text-anchor="middle">AI 페르소나 시뮬레이션</text>
+</g>
+</svg>

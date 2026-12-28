@@ -386,26 +386,13 @@ DAG를 만들 때 개별 엔지니어링 능력을 그래프 노드 기능에 �
 | Inversion & Recovery | 실행 전에 가정을 명확히 하도록 에이전트를 강제 |
 | Domain Context Wrappers | 도메인 관례를 가르치는 참조 노드 |
 
-```text
-  user intent
-      |
-      v
-  [Inversion]  ask clarifying questions first
-      |
-      v
-  [Generator]  produce a structured artifact
-      |            (pass a file path or schema
-      |             reference, not the payload)
-      v
-  [Reviewer & Gate]  deterministic validation
-      |
-      +-- fail --> stop / recover
-      |
-      v  pass
-  [Pipeline] ---> next node ...
-
-  [Domain Context Wrapper] feeds reference knowledge to any node
-```
+<Figure
+  src="/images/google-whitepaper-3/fig-05.svg"
+  alt="사용자 의도가 Inversion, Generator, Reviewer & Gate를 거쳐 통과하면 Pipeline으로, 실패하면 중단 또는 복구로 가며 Domain Context Wrapper가 모든 노드에 참조 지식을 공급하는 흐름"
+  caption="그림 5. 표준 스킬 노드를 한 흐름으로 배열한 예 (필자 정리, PDF p.40~41 기반)"
+  width={960}
+  height={620}
+/>
 
 이 그림은 논문의 분류(PDF p.40~41)를 필자가 하나의 흐름으로 배열한 것이다. 논문이 이런 순서의 그래프를 직접 제시한 것은 아니다.
 
@@ -473,19 +460,13 @@ DAG를 만들 때 개별 엔지니어링 능력을 그래프 노드 기능에 �
 
 ### 세 층 아키텍처
 
-```text
-  Customer surfaces (thin)
-  web chat | mobile app | in-store kiosk | voice agent
-            |
-            v
-  Agent runtime + orchestrator       <-- skills load here
-  (ADK, Claude Agent SDK, or any runtime with skills support)
-            |
-            v
-  Data and tools plane  (via MCP and managed search)
-  catalog | live inventory | customer and orders
-  knowledge base | vector search
-```
+<Figure
+  src="/images/google-whitepaper-3/fig-06.svg"
+  alt="얇은 고객 접점, 스킬이 로드되는 에이전트 런타임과 오케스트레이터, MCP로 접근하는 데이터와 도구 층의 세 층 구조"
+  caption="그림 6. 스킬 중심 소매업 에이전트의 세 층 아키텍처 (필자 정리, PDF p.54~55 기반)"
+  width={960}
+  height={500}
+/>
 
 이 그림은 논문의 Figure 11(PDF p.54)을 옮긴 것이 아니라 본문 설명(PDF p.55)을 요약해 다시 그린 것이다. 고객 접점은 얇아서 입력을 전달하고 응답을 그리기만 한다. 중간 계층이 대화를 유지하고 스킬을 로드하고 도구를 호출한다. 하단에는 카탈로그, 매장 단위 재고, 고객 이력, 지식 베이스, 벡터 검색이 있다. 논문이 강조하는 것은 중간 계층이다. 런타임은 범용이고, 거기에 올라가는 스킬이 브랜드의 전문성을 고객에게 전달한다 (PDF p.55).
 

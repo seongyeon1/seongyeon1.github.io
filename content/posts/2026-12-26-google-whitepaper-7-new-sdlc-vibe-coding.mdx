@@ -125,19 +125,15 @@ seriesOrder: 7
 
 너무 많은 정적 컨텍스트는 토큰을 낭비하고 신호를 희석하며, 너무 적으면 핵심 규칙을 잊는다. 백서는 이 경계를 일급 아키텍처 결정으로 다루고 다른 설정처럼 리뷰하고 버전 관리하라고 말한다. (PDF p.16)
 
-```text
- STATIC (always in context)       DYNAMIC (loaded on demand)
-+----------------------------+   +-------------------------------+
-| system instructions        |   | skill instructions (matched)  |
-| rule files                 |   | tool results                  |
-|   AGENTS.md / CLAUDE.md    |   | RAG documents                 |
-| global memory, persona     |   | windowed session history      |
-+----------------------------+   +-------------------------------+
-   cost: every token, every turn    cost: only when needed
-   risk: noise, diluted signal      risk: not loaded when needed
-```
+<Figure
+  src="/images/google-whitepaper-7/fig-05.svg"
+  alt="정적 컨텍스트는 시스템 지침, 규칙 파일, 전역 메모리와 페르소나로 항상 로드되어 매 턴 모든 토큰 비용과 잡음 위험이 있고, 동적 컨텍스트는 스킬 지침, 도구 결과, RAG 문서, 세션 기록으로 필요할 때만 로드되어 비용은 적지만 필요할 때 못 불러올 위험이 있다는 비교 그림"
+  caption="그림 2. 정적 컨텍스트와 동적 컨텍스트 (필자 정리, PDF p.16 기반)"
+  width={960}
+  height={536}
+/>
 
-위 도식은 PDF p.16의 설명을 필자가 텍스트로 재구성한 것이고 Figure 4를 복제한 것이 아니다. "risk" 줄의 동적 쪽 위험(필요할 때 못 불러오는 경우)은 백서가 명시한 것이 아니라 필자가 보탠 해석이다.
+위 그림은 PDF p.16의 설명을 바탕으로 필자가 새로 그린 것이고 백서의 Figure 4를 복제한 것이 아니다. 그림의 "위험" 줄 가운데 동적 쪽 위험(필요할 때 못 불러오는 경우)은 백서가 명시한 것이 아니라 필자가 보탠 해석이다.
 
 ### Agent Skills와 점진적 공개
 
@@ -187,7 +183,7 @@ seriesOrder: 7
 <Figure
   src="/images/google-whitepaper-7/fig-02.svg"
   alt="스펙과 컨텍스트가 에이전트로 들어가 테스트와 품질 게이트를 거쳐 산출물이 되고, 실패는 피드백 루프로 에이전트에게 돌아가며 가드레일이 전 단계를 감싸는 팩토리 모델"
-  caption="그림 2. 팩토리 모델의 조립 라인 (필자 정리, PDF p.24~25 기반)"
+  caption="그림 3. 팩토리 모델의 조립 라인 (필자 정리, PDF p.24~25 기반)"
   width={960}
   height={456}
 />
@@ -211,7 +207,7 @@ seriesOrder: 7
 <Figure
   src="/images/google-whitepaper-7/fig-03.svg"
   alt="모델과 하니스를 더해 에이전트가 되며, 하니스는 지침과 규칙 파일, 도구, 샌드박스, 오케스트레이션, 가드레일과 훅, 관측성 여섯 요소로 이루어진다는 그림"
-  caption="그림 3. 에이전트 = 모델 + 하니스 (필자 정리, PDF p.26~28 기반)"
+  caption="그림 4. 에이전트 = 모델 + 하니스 (필자 정리, PDF p.26~28 기반)"
   width={960}
   height={504}
 />
@@ -231,14 +227,12 @@ seriesOrder: 7
 
 (PDF p.29, p.30)
 
-```text
-Phase                    Harness role     Components used
------------------------  ---------------  ----------------------------
-1 Req / Plan / Arch      Configure        rule files, tool definitions
-2 Implementation         Run              sandbox, execution env, tools
-3 Test and QA            Feedback loop    orchestration, guardrails
-4 Review/Deploy/Maintain Observe          hooks, observability
-```
+| 단계 | 하니스의 역할 | 쓰이는 구성 요소 |
+|---|---|---|
+| 1 요구사항, 계획, 아키텍처 | 구성 | 규칙 파일, 도구 정의 |
+| 2 구현 | 실행 | 샌드박스, 실행 환경, 도구 |
+| 3 테스트와 QA | 피드백 루프 | 오케스트레이션, 가드레일 |
+| 4 리뷰, 배포, 유지보수 | 관측 | 훅, 관측성 |
 
 각 단계의 구체적인 동작은 이렇다.
 
@@ -246,14 +240,13 @@ Phase                    Harness role     Components used
 2. 구현(하니스 실행): 모델이 생성한 코드는 하니스의 격리된 샌드박스에서 실행되고, 파일 읽기나 웹 검색은 하니스가 제공한 도구로 한다. (PDF p.29, p.30)
 3. 테스트와 QA(피드백 루프): 하니스가 샌드박스 터미널 같은 실행 환경을 주어 자동 테스트를 돌리고, 실패하면 오케스트레이션 로직이 그 환경의 오류 출력을 잡아 모델에 돌려보내 다시 시도시킨다. 백서는 이것이 think, act, observe 루프를 만드는 것이라고 한다. (PDF p.30)
 
-```text
- +-------+  code   +---------+  run tests  +-----------+
- | model |-------->| sandbox |------------>|  results  |
- +-------+         +---------+             +-----------+
-     ^                                           |
-     |  orchestration captures errors, re-asks   |
-     +-------------------------------------------+
-```
+<Figure
+  src="/images/google-whitepaper-7/fig-06.svg"
+  alt="모델이 코드를 샌드박스로 보내 테스트를 실행하면 결과가 나오고, 실패하면 오케스트레이션이 오류를 잡아 모델에 돌려보내 다시 시도시키는 피드백 루프"
+  caption="그림 5. 테스트 실패가 모델로 돌아오는 피드백 루프 (필자 정리, PDF p.30 기반)"
+  width={960}
+  height={360}
+/>
 
 4. 리뷰, 배포, 유지보수(하니스 관측): 결정적 훅이 하드코딩된 비밀번호를 푸시하려는 커밋을 막는 식으로 동작하고, 관측성 계층이 토큰 비용, 지연, 에이전트 드리프트를 추적해 사람이 에이전트의 특정 배포 결정이 왜 나왔는지 감사할 수 있게 한다. (PDF p.30)
 
@@ -362,7 +355,7 @@ uvx google-agents-cli setup
 <Figure
   src="/images/google-whitepaper-7/fig-04.svg"
   alt="바이브 코딩은 초기 투자가 낮고 운영 비용이 높으며 에이전틱 엔지니어링은 초기 투자가 높고 운영 비용이 낮다는 정성적 비교"
-  caption="그림 4. 비용 구조: 초기 투자와 운영 비용 (필자 정리, PDF p.40~41 기반)"
+  caption="그림 6. 비용 구조: 초기 투자와 운영 비용 (필자 정리, PDF p.40~41 기반)"
   width={960}
   height={496}
 />

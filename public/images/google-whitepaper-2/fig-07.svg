@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 430" width="960" height="430" role="img">
+  <title>A2UI의 안전 모델</title>
+  <desc>신뢰된 컴포넌트 카탈로그가 허용 범위를 정의하고, 코드도 픽셀도 보내지 않는 에이전트가 A2UI 메시지로 레이아웃 의도를 선언하면, 클라이언트 렌더러가 자체 컴포넌트로 화면을 만드는 흐름</desc>
+  <rect width="960" height="430" fill="#FFFFFF"/>
+  <defs>
+    <marker id="a7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#64748B"/></marker>
+  </defs>
+  <g font-family="Pretendard, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif">
+    <text x="40" y="48" font-size="26" font-weight="700" fill="#0F172A">A2UI는 왜 안전한가</text>
+
+    <rect x="40" y="80" width="300" height="88" rx="12" fill="#DCFCE7" stroke="#16A34A" stroke-width="2"/>
+    <text x="190" y="116" font-size="22" font-weight="700" fill="#0F172A" text-anchor="middle">카탈로그</text>
+    <text x="190" y="148" font-size="18" fill="#475569" text-anchor="middle">신뢰된 컴포넌트</text>
+
+    <line x1="190" y1="172" x2="190" y2="236" stroke="#64748B" stroke-width="2.5" marker-end="url(#a7)"/>
+    <text x="208" y="212" font-size="18" fill="#475569">허용되는 것을 정의</text>
+
+    <rect x="40" y="240" width="300" height="100" rx="12" fill="#DBEAFE" stroke="#2563EB" stroke-width="2"/>
+    <text x="190" y="280" font-size="22" font-weight="700" fill="#0F172A" text-anchor="middle">에이전트</text>
+    <text x="190" y="312" font-size="18" fill="#475569" text-anchor="middle">코드도 픽셀도 보내지 않음</text>
+
+    <text x="480" y="270" font-size="18" fill="#0F172A" text-anchor="middle">레이아웃 의도를 선언</text>
+    <text x="480" y="294" font-size="18" fill="#475569" text-anchor="middle">(A2UI 메시지)</text>
+    <line x1="344" y1="310" x2="616" y2="310" stroke="#64748B" stroke-width="2.5" marker-end="url(#a7)"/>
+
+    <rect x="620" y="230" width="300" height="120" rx="12" fill="#EDE9FE" stroke="#7C3AED" stroke-width="2"/>
+    <text x="770" y="268" font-size="22" font-weight="700" fill="#0F172A" text-anchor="middle">클라이언트 렌더러</text>
+    <text x="770" y="302" font-size="18" fill="#475569" text-anchor="middle">자체 컴포넌트로 렌더링</text>
+    <text x="770" y="328" font-size="18" fill="#475569" text-anchor="middle">(React, Flutter 등)</text>
+
+    <text x="40" y="398" font-size="18" fill="#475569">카탈로그는 가능한 것을, 에이전트는 배치를, 클라이언트는 최종 조립을 맡는다.</text>
+  </g>
+</svg>
