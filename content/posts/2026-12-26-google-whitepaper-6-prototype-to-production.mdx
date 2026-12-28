@@ -55,15 +55,15 @@ seriesOrder: 6
 
 이에 대한 처방은 세 기둥, 즉 **Automated Evaluation, Automated Deployment(CI/CD), Comprehensive Observability**다 (PDF p.7). 이후의 구성은 사전 준비(평가, CI/CD, 롤아웃, 보안), 운영(Observe, Act, Evolve), 그리고 다중 에이전트로의 확장(A2A, 레지스트리) 순이다.
 
-```text
-Inner loop      Pre-production              Production
-(local dev) --> eval gate + CI/CD --> safe rollout --> live agent
-     ^                                                    |
-     |                                                    v
-     +------ Evolve <------ Act <------ Observe <---------+
-```
+<Figure
+  src="/images/google-whitepaper-6/fig-01.svg"
+  alt="로컬 개발에서 평가 게이트, 안전한 롤아웃, 프로덕션으로 이어지고 Observe, Act, Evolve 루프가 개선안을 다시 개발로 돌려보내는 AgentOps 수명주기"
+  caption="그림 1. AgentOps 수명주기 한눈에 보기 (필자 정리, PDF p.36-37 기반)"
+  width={960}
+  height={448}
+/>
 
-위 그림은 문서 후반부(PDF p.36-37)가 설명하는 AgentOps 수명주기를 필자가 텍스트로 다시 그린 것이다. 원문의 그림을 재현한 것은 아니다.
+위 그림은 문서 후반부(PDF p.36-37)가 설명하는 AgentOps 수명주기를 필자가 다시 그린 것이다. 원문의 그림을 재현한 것은 아니다.
 
 ## 사람과 프로세스
 
@@ -113,30 +113,13 @@ Inner loop      Pre-production              Production
 
 좋은 파이프라인은 **깔때기(funnel)**로 설계된다. 오류를 가능한 한 일찍, 싸게 잡는 "shifting left"를 구현하고, 빠른 병합 전 검사와 무겁고 자원 소모적인 병합 후 배포를 분리한다 (PDF p.13). 세 단계로 구성된다.
 
-```text
-PR opened
-   |
-   v
-+--------------------------------------------------+
-| Phase 1  Pre-Merge Integration (CI)              |
-|   unit test, lint, dependency scan               |
-|   + agent quality evaluation suite               |
-+--------------------------------------------------+
-   | pass -> merge
-   v
-+--------------------------------------------------+
-| Phase 2  Post-Merge Validation in Staging (CD)   |
-|   load test, integration test with remote svc    |
-|   internal dogfooding                            |
-+--------------------------------------------------+
-   | validated in a production-like replica
-   v
-+--------------------------------------------------+
-| Phase 3  Gated Deployment to Production          |
-|   Product Owner sign-off (human in the loop)     |
-|   promote the exact artifact tested in staging   |
-+--------------------------------------------------+
-```
+<Figure
+  src="/images/google-whitepaper-6/fig-02.svg"
+  alt="PR이 열린 뒤 병합 전 통합, 병합 후 스테이징 검증, 사람 승인을 거친 프로덕션 배포의 3단계 CI/CD 파이프라인"
+  caption="그림 2. 에이전트 CI/CD 깔때기 3단계 (필자 정리, PDF p.13-14 기반)"
+  width={960}
+  height={608}
+/>
 
 - **Phase 1, 병합 전 통합(CI).** PR을 연 엔지니어에게 빠른 피드백을 주는 단계로, 단위 테스트, 린트, 의존성 스캔을 돌린다. 문서는 여기가 Prompt Engineer가 설계한 에이전트 품질 평가를 돌리기에 이상적인 지점이라고 강조한다. 변경이 핵심 시나리오의 성능을 높이는지 낮추는지를 병합 전에 알 수 있어 main 브랜치 오염을 막는다. 예시로 Agent Starter Pack이 Cloud Build 위에 생성하는 PR 검사 템플릿을 든다 (PDF p.13-14).
 - **Phase 2, 병합 후 스테이징 검증(CD).** CI를 통과하고 병합된 뒤에는 코드와 성능의 정확성에서 통합 시스템의 **운영 준비성**으로 초점이 이동한다. 보통 MLOps 팀이 관리하는 CD가 에이전트를 패키징해 프로덕션의 고충실도 복제본인 스테이징에 배포하고, 부하 테스트와 원격 서비스에 대한 통합 테스트 같은 무거운 테스트를 돌린다. 사내 사용자가 직접 써 보며 정성 피드백을 주는 dogfooding도 이 단계의 핵심이다 (PDF p.14).
@@ -196,19 +179,13 @@ Layer 3  Continuous Assurance and Testing
 
 배포 후에는 관심이 개발에서 완전히 다른 문제, 수천 명의 사용자와 상호작용하는 시스템을 신뢰성 있고, 비용 효율적이며, 안전하게 유지하는 문제로 이동한다. 문서는 전통적 서비스가 예측 가능한 로직으로 동작하는 것과 달리 에이전트는 자율적인 행위자이며, 예상 밖의 추론 경로로 창발적 행동과 감독 없는 비용 누적이 생길 수 있다고 본다 (PDF p.19). 그래서 정적 모니터링 대신 **Observe, Act, Evolve**의 연속 루프를 쓴다 (PDF p.19).
 
-```text
-  +----------+      +----------+      +----------+
-  | OBSERVE  | ---> |   ACT    | ---> |  EVOLVE  |
-  | logs     |      | scale    |      | root     |
-  | traces   |      | retry    |      | cause    |
-  | metrics  |      | contain  |      | fix via  |
-  |          |      | triage   |      | CI/CD    |
-  +----------+      +----------+      +----------+
-       ^                                    |
-       |  new production data               |
-       +------------------------------------+
-   Act = real-time reflexes, Evolve = strategic learning
-```
+<Figure
+  src="/images/google-whitepaper-6/fig-03.svg"
+  alt="관측이 대응과 개선으로 이어지고 새 프로덕션 데이터가 다시 관측으로 돌아가는 Observe, Act, Evolve 순환 루프"
+  caption="그림 3. Observe, Act, Evolve 루프 (필자 정리, PDF p.19-24 기반)"
+  width={960}
+  height={440}
+/>
 
 ### Observe, 에이전트의 감각 기관
 
@@ -334,20 +311,13 @@ root_agent = Agent(name="root_agent",
 
 두 프로토콜은 경쟁이 아니라 서로 다른 추상화 수준에서 쓰는 보완재다. 가장 강력한 시스템은 **계층 구조**를 쓴다. 애플리케이션은 A2A로 지능형 에이전트들의 상위 협업을 조율하고, 각 에이전트는 내부적으로 MCP로 자기 도구와 리소스를 다룬다 (PDF p.34). 문서의 비유는 자율 AI 에이전트가 일하는 자동차 정비소다 (PDF p.34-35).
 
-```text
-Customer
-   |  A2A   ("my car is making a rattling noise")
-   v
-Shop Manager agent
-   |  A2A   (multi-turn diagnosis, then delegate)
-   v
-Mechanic agent ----- MCP ----> scan_vehicle_for_error_codes()
-   |             |-- MCP ----> get_repair_procedure()
-   |             +-- MCP ----> raise_platform()
-   |  A2A   (part needed: ask availability, place order)
-   v
-Parts Supplier agent (external)
-```
+<Figure
+  src="/images/google-whitepaper-6/fig-04.svg"
+  alt="고객이 매니저 에이전트와 A2A로 대화하고, 정비사 에이전트는 MCP로 도구를 쓰며 A2A로 외부 부품 공급사 에이전트에 주문하는 정비소 비유"
+  caption="그림 4. 정비소 비유로 보는 A2A와 MCP (필자 정리, PDF p.34-35 기반)"
+  width={960}
+  height={592}
+/>
 
 사용자와 에이전트 사이, 에이전트끼리의 대화형, 작업 지향 상호작용은 A2A가 맡고, 정비사 에이전트가 구조화된 도구를 안정적으로 쓰게 하는 표준 배관은 MCP가 맡는다는 정리다 (PDF p.35). 이 구분은 시리즈 1편 [Introduction to Agents](/blog/2026-12-26-google-whitepaper-1-introduction-to-agents/)와 8편 [Agents](/blog/2026-12-26-google-whitepaper-8-agents/)에서 다루는 다중 에이전트 개념과 함께 읽으면 좋다.
 

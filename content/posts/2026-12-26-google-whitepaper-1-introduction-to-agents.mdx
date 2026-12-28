@@ -50,6 +50,14 @@ seriesOrder: 1
 
 논문의 가장 짧은 정의는 "도구를 가진 루프 속의 언어 모델(LM)이 목표를 달성하는 것"이다 (PDF p.10). 조금 풀어 쓴 정의는 모델, 도구, 오케스트레이션 계층, 런타임 서비스의 결합이며 LM을 루프 안에서 사용해 목표를 이룬다는 것이다 (PDF p.8). 각 요소에는 인체 비유가 붙어 있다.
 
+<Figure
+  src="/images/google-whitepaper-1/fig-01.svg"
+  alt="모델, 오케스트레이션, 도구가 핵심 구조를 이루고 그 아래 배포 계층이 서버 운영을 맡는 에이전트의 구성도"
+  caption="그림 1. 에이전트의 구성 요소 (필자 정리, PDF p.8~p.9 기반)"
+  width={960}
+  height={480}
+/>
+
 | 요소 | 비유 | 역할 (논문 설명을 줄인 것) |
 |---|---|---|
 | Model | 두뇌 | 정보를 처리하고 선택지를 평가하며 결정하는 추론 엔진. 에이전트 시스템은 LM에 들어가는 컨텍스트 윈도우의 최종 큐레이터다 (PDF p.8) |
@@ -85,30 +93,13 @@ seriesOrder: 1
 
 이 사이클은 Think, Act, Observe라고도 불리고, 계획이 끝나 미션이 달성될 때까지 오케스트레이션이 관리하고 모델이 추론하고 도구가 실행하는 방식으로 돈다 (PDF p.12).
 
-```text
- Mission (user request or trigger)
-         |
-         v
- +----------------------------------------------+
- | Orchestration layer: state, memory, loop     |
- |                                              |
- |  2 Scan the scene --> assemble context       |
- |          |                  |                |
- |          v                  v                |
- |  3 Think it through <-- Model (LM)           |
- |          |                                   |
- |          v                                   |
- |  4 Take action ------> Tools                 |
- |          |             (API, code, RAG,      |
- |          |              ask-a-human)         |
- |          v                                   |
- |  5 Observe, add result to context            |
- |          |                                   |
- +----------+-----------------------------------+
-            |  loop back to step 3
-            v  until the mission is complete
-         Final answer
-```
+<Figure
+  src="/images/google-whitepaper-1/fig-02.svg"
+  alt="미션 받기, 장면 훑기, 생각하기, 행동하기, 관찰·반복의 5단계 중 3~5단계가 미션 달성까지 반복되는 루프"
+  caption="그림 2. 문제 해결 5단계 루프 (필자 정리, PDF p.11~p.12 기반)"
+  width={960}
+  height={632}
+/>
 
 위 도표는 논문의 그림을 옮긴 것이 아니라 본문 설명(PDF p.11, p.12)을 바탕으로 필자가 새로 그린 것이다.
 
@@ -126,22 +117,13 @@ seriesOrder: 1
 
 논문은 아키텍트와 제품 리더가 가장 먼저 내려야 할 결정이 "어떤 종류의 에이전트를 만들 것인가"의 범위 설정이라고 말하고, 앞 단계의 능력 위에 쌓이는 다섯 레벨을 제시한다 (PDF p.14).
 
-```text
- Level 0  Core reasoning system
-    |        model only, no tools, no live data
-    v   + tools
- Level 1  Connected problem-solver
-    |        Think, Act, Observe with external tools
-    v   + planning and context engineering
- Level 2  Strategic problem-solver
-    |        multi-step plans, focused context per step
-    v   + other agents used as tools
- Level 3  Collaborative multi-agent system
-    |        manager delegates to specialist agents
-    v   + creates its own tools or agents
- Level 4  Self-evolving system
-             fills its own capability gaps
-```
+<Figure
+  src="/images/google-whitepaper-1/fig-03.svg"
+  alt="모델만 쓰는 Level 0부터 도구, 계획, 다른 에이전트, 자기 확장이 차례로 더해지는 Level 4까지의 사다리"
+  caption="그림 3. 에이전트 분류 Level 0에서 4까지 (필자 정리, PDF p.14~p.18 기반)"
+  width={960}
+  height={640}
+/>
 
 | 레벨 | 특징 | 논문의 예시 |
 |---|---|---|
@@ -232,27 +214,13 @@ seriesOrder: 1
 
 ### 다섯 가지 실천
 
-```text
-  KPIs (goal completion, cost, latency, business impact)
-      |
-      v
-  LM-as-Judge on a golden dataset  --> quality scores
-      |
-      v
-  New version vs production version, same dataset
-      |           go / no-go
-      v
-  A/B rollout, compare live metrics with simulation
-      |
-      v
-  Problems found: read OpenTelemetry traces ("why?")
-      |
-      v
-  User feedback --> reproduce --> add to eval dataset
-      |                                   |
-      +-----------------------------------+
-                 (loop closes)
-```
+<Figure
+  src="/images/google-whitepaper-1/fig-04.svg"
+  alt="KPI 정하기, LM 심사, 버전 비교, trace 읽기, 사용자 피드백이 이어지고 피드백이 평가 데이터셋으로 되돌아가는 Agent Ops 순환도"
+  caption="그림 4. Agent Ops 다섯 가지 실천의 순환 (필자 정리, PDF p.29~p.31 기반)"
+  width={960}
+  height={520}
+/>
 
 위 도표는 PDF p.29에서 p.31의 내용을 필자가 한 흐름으로 이어 그린 것이다.
 

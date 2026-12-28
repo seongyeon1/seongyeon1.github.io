@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 520" width="960" height="520" role="img" font-family="Pretendard, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif">
+  <title>스킬 권한 사다리와 단계별 졸업 조건</title>
+  <desc>Read-Only, Draft-Only, Action-Allowed 세 단계가 왼쪽에서 오른쪽으로 승격되며, 단계마다 졸업 조건이 더 엄격해진다.</desc>
+  <rect width="960" height="520" fill="#FFFFFF"/>
+  <defs>
+    <marker id="a4" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#64748B"/>
+    </marker>
+  </defs>
+  <text x="40" y="48" font-size="26" font-weight="700" fill="#0F172A">권한이 커질수록 졸업 조건도 엄격해진다</text>
+
+  <rect x="40" y="72" width="256" height="140" rx="12" fill="#DCFCE7" stroke="#16A34A" stroke-width="2"/>
+  <text x="64" y="108" font-size="22" font-weight="700" fill="#0F172A">Read-Only</text>
+  <text x="64" y="144" font-size="18" fill="#0F172A">조회와 설명만</text>
+  <text x="64" y="170" font-size="18" fill="#0F172A">상태 변경 불가</text>
+  <rect x="352" y="72" width="256" height="140" rx="12" fill="#FEF3C7" stroke="#D97706" stroke-width="2"/>
+  <text x="376" y="108" font-size="22" font-weight="700" fill="#0F172A">Draft-Only</text>
+  <text x="376" y="144" font-size="18" fill="#0F172A">사람이 검토할</text>
+  <text x="376" y="170" font-size="18" fill="#0F172A">콘텐츠만 생성</text>
+  <rect x="664" y="72" width="256" height="140" rx="12" fill="#FEE2E2" stroke="#DC2626" stroke-width="2"/>
+  <text x="688" y="108" font-size="22" font-weight="700" fill="#0F172A">Action-Allowed</text>
+  <text x="688" y="144" font-size="18" fill="#0F172A">실제 시스템에서</text>
+  <text x="688" y="170" font-size="18" fill="#0F172A">되돌릴 수 없는</text>
+  <text x="688" y="196" font-size="18" fill="#0F172A">작업을 실행</text>
+
+  <line x1="300" y1="142" x2="346" y2="142" stroke="#64748B" stroke-width="2.5" marker-end="url(#a4)"/>
+  <line x1="612" y1="142" x2="658" y2="142" stroke="#64748B" stroke-width="2.5" marker-end="url(#a4)"/>
+
+  <rect x="40" y="236" width="256" height="184" rx="12" fill="#F1F5F9" stroke="#94A3B8" stroke-width="2"/>
+  <text x="64" y="270" font-size="18" font-weight="700" fill="#475569">졸업 조건</text>
+  <text x="64" y="308" font-size="18" fill="#0F172A">• LLM-as-Judge 평가</text>
+  <text x="64" y="344" font-size="18" fill="#0F172A">• 트리거 정확도 90%</text>
+  <rect x="352" y="236" width="256" height="184" rx="12" fill="#F1F5F9" stroke="#94A3B8" stroke-width="2"/>
+  <text x="376" y="270" font-size="18" font-weight="700" fill="#475569">졸업 조건</text>
+  <text x="376" y="308" font-size="18" fill="#0F172A">• 골든 데이터셋</text>
+  <text x="376" y="334" font-size="18" fill="#0F172A">   20개 이상 케이스</text>
+  <text x="376" y="370" font-size="18" fill="#0F172A">• 사람 승인</text>
+  <rect x="664" y="236" width="256" height="184" rx="12" fill="#F1F5F9" stroke="#94A3B8" stroke-width="2"/>
+  <text x="688" y="270" font-size="18" font-weight="700" fill="#475569">졸업 조건</text>
+  <text x="688" y="308" font-size="18" fill="#0F172A">• 전면 레드팀</text>
+  <text x="688" y="344" font-size="18" fill="#0F172A">• pass^k 지속 성공</text>
+  <text x="688" y="380" font-size="18" fill="#0F172A">• 롤백 사건 없음</text>
+
+  <text x="480" y="462" font-size="18" fill="#475569" text-anchor="middle">승격은 왼쪽에서 오른쪽으로, 각 단계의 조건을 통과해야 한다</text>
+  <line x1="40" y1="486" x2="916" y2="486" stroke="#64748B" stroke-width="2.5" marker-end="url(#a4)"/>
+</svg>

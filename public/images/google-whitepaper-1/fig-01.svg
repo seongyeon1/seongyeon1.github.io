@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 480" width="960" height="480" role="img" font-family="Pretendard, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif">
+  <title>에이전트의 구성 요소</title>
+  <desc>모델, 오케스트레이션, 도구가 핵심 구조를 이루고, 그 아래의 배포 계층이 이를 서버에 올려 운영한다.</desc>
+  <rect width="960" height="480" fill="#FFFFFF"/>
+  <defs>
+    <marker id="a1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#64748B"/>
+    </marker>
+  </defs>
+  <text x="40" y="48" font-size="26" font-weight="700" fill="#0F172A">에이전트의 구성: 핵심 구조 셋과 배포 계층</text>
+
+  <rect x="24" y="72" width="912" height="232" rx="12" fill="none" stroke="#94A3B8" stroke-width="2" stroke-dasharray="8 6"/>
+  <text x="44" y="100" font-size="18" fill="#475569">핵심 구조: 루프 안에서 LM을 써서 목표를 달성한다</text>
+
+  <rect x="40" y="116" width="256" height="164" rx="12" fill="#DBEAFE" stroke="#2563EB" stroke-width="2"/>
+  <text x="168" y="154" text-anchor="middle" font-size="22" font-weight="700" fill="#0F172A">Model</text>
+  <text x="168" y="184" text-anchor="middle" font-size="20" font-weight="700" fill="#2563EB">두뇌</text>
+  <text x="168" y="220" text-anchor="middle" font-size="18" fill="#0F172A">추론 엔진</text>
+  <text x="168" y="246" text-anchor="middle" font-size="18" fill="#0F172A">정보를 처리하고 결정</text>
+
+  <rect x="352" y="116" width="256" height="164" rx="12" fill="#EDE9FE" stroke="#7C3AED" stroke-width="2"/>
+  <text x="480" y="154" text-anchor="middle" font-size="22" font-weight="700" fill="#0F172A">Orchestration</text>
+  <text x="480" y="184" text-anchor="middle" font-size="20" font-weight="700" fill="#7C3AED">신경계</text>
+  <text x="480" y="220" text-anchor="middle" font-size="18" fill="#0F172A">운영 루프를 관리</text>
+  <text x="480" y="246" text-anchor="middle" font-size="18" fill="#0F172A">계획·메모리·추론 전략</text>
+
+  <rect x="664" y="116" width="256" height="164" rx="12" fill="#DCFCE7" stroke="#16A34A" stroke-width="2"/>
+  <text x="792" y="154" text-anchor="middle" font-size="22" font-weight="700" fill="#0F172A">Tools</text>
+  <text x="792" y="184" text-anchor="middle" font-size="20" font-weight="700" fill="#16A34A">손</text>
+  <text x="792" y="220" text-anchor="middle" font-size="18" fill="#0F172A">추론을 외부에 연결</text>
+  <text x="792" y="246" text-anchor="middle" font-size="18" fill="#0F172A">API·코드·데이터 저장소</text>
+
+  <line x1="300" y1="198" x2="348" y2="198" stroke="#64748B" stroke-width="2.5" marker-start="url(#a1)" marker-end="url(#a1)"/>
+  <line x1="612" y1="198" x2="660" y2="198" stroke="#64748B" stroke-width="2.5" marker-start="url(#a1)" marker-end="url(#a1)"/>
+
+  <line x1="480" y1="352" x2="480" y2="308" stroke="#64748B" stroke-width="2.5" marker-end="url(#a1)"/>
+  <text x="496" y="336" font-size="18" fill="#475569">서버에 올려 운영</text>
+
+  <rect x="40" y="352" width="880" height="96" rx="12" fill="#FEF3C7" stroke="#D97706" stroke-width="2"/>
+  <text x="480" y="388" text-anchor="middle" font-size="22" font-weight="700" fill="#0F172A">Deployment <tspan fill="#D97706">몸과 다리</tspan></text>
+  <text x="480" y="422" text-anchor="middle" font-size="18" fill="#0F172A">보안이 갖춰진 서버에 호스팅 · 모니터링·로깅 연동 · A2A API로 접근</text>
+</svg>

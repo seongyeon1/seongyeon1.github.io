@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 576" width="960" height="576" role="img" font-family="Pretendard, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif">
+  <title>멀티 에이전트 기본값과 스킬을 가진 단일 에이전트 비교</title>
+  <desc>왼쪽은 라우터 아래에 서브 에이전트 N개를 두는 구조이고, 오른쪽은 범용 에이전트 하나가 스킬 폴더 N개와 MCP 도구를 쓰는 구조이다.</desc>
+  <rect width="960" height="576" fill="#FFFFFF"/>
+  <defs>
+    <marker id="a2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#64748B"/>
+    </marker>
+  </defs>
+  <text x="40" y="48" font-size="26" font-weight="700" fill="#0F172A">서브 에이전트 N개 대신 스킬 폴더 N개</text>
+
+  <rect x="40" y="72" width="416" height="480" rx="12" fill="#F1F5F9" stroke="#94A3B8" stroke-width="2"/>
+  <text x="248" y="108" font-size="22" font-weight="700" fill="#DC2626" text-anchor="middle">기본값: 멀티 에이전트</text>
+  <rect x="148" y="144" width="200" height="56" rx="12" fill="#FEE2E2" stroke="#DC2626" stroke-width="2"/>
+  <text x="248" y="180" font-size="20" fill="#0F172A" text-anchor="middle">라우터 에이전트</text>
+  <line x1="248" y1="200" x2="114" y2="316" stroke="#64748B" stroke-width="2.5" marker-end="url(#a2)"/>
+  <line x1="248" y1="200" x2="248" y2="316" stroke="#64748B" stroke-width="2.5" marker-end="url(#a2)"/>
+  <line x1="248" y1="200" x2="382" y2="316" stroke="#64748B" stroke-width="2.5" marker-end="url(#a2)"/>
+  <rect x="50" y="320" width="128" height="80" rx="12" fill="#FEE2E2" stroke="#DC2626" stroke-width="2"/>
+  <text x="114" y="356" font-size="20" fill="#0F172A" text-anchor="middle">HR</text>
+  <text x="114" y="384" font-size="18" fill="#475569" text-anchor="middle">에이전트</text>
+  <rect x="184" y="320" width="128" height="80" rx="12" fill="#FEE2E2" stroke="#DC2626" stroke-width="2"/>
+  <text x="248" y="356" font-size="20" fill="#0F172A" text-anchor="middle">청구서</text>
+  <text x="248" y="384" font-size="18" fill="#475569" text-anchor="middle">에이전트</text>
+  <rect x="318" y="320" width="128" height="80" rx="12" fill="#FEE2E2" stroke="#DC2626" stroke-width="2"/>
+  <text x="382" y="356" font-size="20" fill="#0F172A" text-anchor="middle">…</text>
+  <text x="382" y="384" font-size="18" fill="#475569" text-anchor="middle">에이전트</text>
+  <text x="248" y="472" font-size="18" fill="#475569" text-anchor="middle">배포 N개, 평가 표면 N개,</text>
+  <text x="248" y="504" font-size="18" fill="#475569" text-anchor="middle">복잡한 라우팅 계층</text>
+
+  <rect x="504" y="72" width="416" height="480" rx="12" fill="#F1F5F9" stroke="#94A3B8" stroke-width="2"/>
+  <text x="712" y="108" font-size="22" font-weight="700" fill="#16A34A" text-anchor="middle">스킬을 가진 단일 에이전트</text>
+  <rect x="592" y="144" width="240" height="56" rx="12" fill="#DCFCE7" stroke="#16A34A" stroke-width="2"/>
+  <text x="712" y="180" font-size="20" fill="#0F172A" text-anchor="middle">범용 에이전트 1개</text>
+  <line x1="712" y1="200" x2="712" y2="228" stroke="#64748B" stroke-width="2.5" marker-end="url(#a2)"/>
+  <rect x="536" y="232" width="352" height="168" rx="12" fill="#FFFFFF" stroke="#16A34A" stroke-width="2" stroke-dasharray="8 6"/>
+  <rect x="560" y="244" width="304" height="32" rx="8" fill="#DCFCE7" stroke="#16A34A" stroke-width="2"/>
+  <text x="712" y="267" font-size="18" fill="#0F172A" text-anchor="middle">skill: refund-policy</text>
+  <rect x="560" y="284" width="304" height="32" rx="8" fill="#DCFCE7" stroke="#16A34A" stroke-width="2"/>
+  <text x="712" y="307" font-size="18" fill="#0F172A" text-anchor="middle">skill: invoice-parsing</text>
+  <rect x="560" y="324" width="304" height="32" rx="8" fill="#DCFCE7" stroke="#16A34A" stroke-width="2"/>
+  <text x="712" y="347" font-size="18" fill="#0F172A" text-anchor="middle">skill: onboarding-guide</text>
+  <rect x="560" y="364" width="304" height="32" rx="8" fill="#DCFCE7" stroke="#16A34A" stroke-width="2"/>
+  <text x="712" y="387" font-size="18" fill="#0F172A" text-anchor="middle">… 폴더 N개</text>
+  <line x1="712" y1="400" x2="712" y2="428" stroke="#64748B" stroke-width="2.5" marker-end="url(#a2)"/>
+  <rect x="568" y="432" width="288" height="40" rx="12" fill="#FEF3C7" stroke="#D97706" stroke-width="2"/>
+  <text x="712" y="459" font-size="18" fill="#0F172A" text-anchor="middle">도구는 MCP 서버로 연결</text>
+  <text x="712" y="504" font-size="18" fill="#475569" text-anchor="middle">101번째 변형은</text>
+  <text x="712" y="532" font-size="18" fill="#475569" text-anchor="middle">새 배포가 아니라 새 폴더</text>
+</svg>

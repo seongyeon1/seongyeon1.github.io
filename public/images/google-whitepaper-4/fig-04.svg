@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 528" width="960" height="528" role="img" font-family="Pretendard, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif">
+<title>Agent Quality Flywheel의 네 단계</title>
+<desc>품질 정의, 가시성 확보, 과정 평가, 피드백 루프 설계의 네 단계가 시계 방향으로 이어지고 마지막 단계에서 다시 처음으로 돌아간다.</desc>
+<rect width="960" height="528" fill="#FFFFFF"/>
+<defs><marker id="a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#64748B"/></marker></defs>
+<text x="40" y="48" font-size="26" font-weight="700" fill="#0F172A">Agent Quality Flywheel: 네 단계가 계속 돈다</text>
+<rect x="40" y="80" width="400" height="168" rx="12" fill="#DBEAFE" stroke="#2563EB" stroke-width="2"/>
+<text x="64" y="116" font-size="22" font-weight="700" fill="#0F172A">1 품질 정의</text>
+<text x="64" y="144" font-size="18" fill="#475569">The Target</text>
+<text x="64" y="184" font-size="19" fill="#0F172A">네 기둥이 평가의 방향이 되고</text>
+<text x="64" y="212" font-size="19" fill="#0F172A">비즈니스 가치에 정렬한다</text>
+<rect x="520" y="80" width="400" height="168" rx="12" fill="#DCFCE7" stroke="#16A34A" stroke-width="2"/>
+<text x="544" y="116" font-size="22" font-weight="700" fill="#0F172A">2 가시성 확보</text>
+<text x="544" y="144" font-size="18" fill="#475569">The Foundation</text>
+<text x="544" y="184" font-size="19" fill="#0F172A">구조화 로그와</text>
+<text x="544" y="212" font-size="19" fill="#0F172A">종단 간 트레이스를 낸다</text>
+<rect x="520" y="328" width="400" height="168" rx="12" fill="#FEF3C7" stroke="#D97706" stroke-width="2"/>
+<text x="544" y="364" font-size="22" font-weight="700" fill="#0F172A">3 과정 평가</text>
+<text x="544" y="392" font-size="18" fill="#475569">The Engine</text>
+<text x="544" y="432" font-size="19" fill="#0F172A">Outside-In 평가, 속도는 LLM 판사</text>
+<text x="544" y="460" font-size="19" fill="#0F172A">정답 기준은 사람(HITL)</text>
+<rect x="40" y="328" width="400" height="168" rx="12" fill="#EDE9FE" stroke="#7C3AED" stroke-width="2"/>
+<text x="64" y="364" font-size="22" font-weight="700" fill="#0F172A">4 피드백 루프 설계</text>
+<text x="64" y="392" font-size="18" fill="#475569">The Momentum</text>
+<text x="64" y="432" font-size="19" fill="#0F172A">프로덕션 실패를 Example Store나</text>
+<text x="64" y="460" font-size="19" fill="#0F172A">Memory Bank로, Golden Set 보강</text>
+<g stroke="#64748B" stroke-width="2.5" fill="none" marker-end="url(#a4)">
+<line x1="448" y1="164" x2="512" y2="164"/><line x1="720" y1="248" x2="720" y2="320"/><line x1="512" y1="412" x2="448" y2="412"/><line x1="240" y1="328" x2="240" y2="256"/>
+</g>
+<text x="736" y="292" font-size="18" fill="#475569">측정할 증거가 연료</text>
+<text x="256" y="292" font-size="18" fill="#475569">다음 CI의 회귀 테스트로 순환</text>
+</svg>

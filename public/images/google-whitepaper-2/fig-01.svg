@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 556" width="960" height="556" role="img">
+  <title>에이전트 하네스가 쓰는 프로토콜 지도</title>
+  <desc>하네스 안에 MCP, Skills, OpenResponses와 Interactions API가 있고, A2A 아래에 선택적 확장으로 A2UI, UCP, AP2가 놓인 지도</desc>
+  <rect width="960" height="556" fill="#FFFFFF"/>
+  <defs>
+    <marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#64748B"/></marker>
+  </defs>
+  <g font-family="Pretendard, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif">
+    <text x="40" y="48" font-size="26" font-weight="700" fill="#0F172A">프로토콜 한눈에 보기</text>
+    <rect x="40" y="72" width="880" height="452" rx="12" fill="#F1F5F9" stroke="#94A3B8" stroke-width="2"/>
+    <text x="64" y="106" font-size="20" font-weight="700" fill="#0F172A">에이전트 하네스 (오케스트레이터)</text>
+
+    <rect x="64" y="128" width="360" height="104" rx="12" fill="#DBEAFE" stroke="#2563EB" stroke-width="2"/>
+    <text x="244" y="164" font-size="22" font-weight="700" fill="#0F172A" text-anchor="middle">MCP · USB-C</text>
+    <text x="244" y="198" font-size="18" fill="#475569" text-anchor="middle">모델 ↔ 도구, 데이터, API</text>
+
+    <rect x="64" y="248" width="360" height="104" rx="12" fill="#FFFFFF" stroke="#94A3B8" stroke-width="2"/>
+    <text x="244" y="284" font-size="22" font-weight="700" fill="#0F172A" text-anchor="middle">Skills · 플레이북</text>
+    <text x="244" y="318" font-size="18" fill="#475569" text-anchor="middle">마크다운 지침, 스크립트, 도구</text>
+
+    <rect x="64" y="368" width="360" height="104" rx="12" fill="#FFFFFF" stroke="#94A3B8" stroke-width="2"/>
+    <text x="244" y="400" font-size="20" font-weight="700" fill="#0F172A" text-anchor="middle">OpenResponses, Interactions API</text>
+    <text x="244" y="434" font-size="18" fill="#475569" text-anchor="middle">전원 플러그 · LLM 추론 API</text>
+
+    <rect x="472" y="128" width="424" height="104" rx="12" fill="#DCFCE7" stroke="#16A34A" stroke-width="2"/>
+    <text x="684" y="164" font-size="22" font-weight="700" fill="#0F172A" text-anchor="middle">A2A · 공장 무전기</text>
+    <text x="684" y="198" font-size="18" fill="#475569" text-anchor="middle">에이전트 ↔ 에이전트 (발견, 위임)</text>
+
+    <line x1="684" y1="236" x2="684" y2="276" stroke="#64748B" stroke-width="2.5" marker-end="url(#a1)"/>
+
+    <rect x="472" y="280" width="424" height="224" rx="12" fill="#FFFFFF" stroke="#7C3AED" stroke-width="2" stroke-dasharray="8 6"/>
+    <text x="496" y="312" font-size="20" font-weight="700" fill="#7C3AED">A2A 확장 (선택적 상위 기능)</text>
+
+    <rect x="488" y="328" width="392" height="48" rx="12" fill="#EDE9FE" stroke="#7C3AED" stroke-width="2"/>
+    <text x="508" y="360" font-size="20" font-weight="700" fill="#0F172A">A2UI</text>
+    <text x="596" y="360" font-size="18" fill="#475569">에이전트 → 사용자 화면</text>
+
+    <rect x="488" y="388" width="392" height="48" rx="12" fill="#EDE9FE" stroke="#7C3AED" stroke-width="2"/>
+    <text x="508" y="420" font-size="20" font-weight="700" fill="#0F172A">UCP</text>
+    <text x="596" y="420" font-size="18" fill="#475569">상거래: 카탈로그, 주문</text>
+
+    <rect x="488" y="448" width="392" height="48" rx="12" fill="#EDE9FE" stroke="#7C3AED" stroke-width="2"/>
+    <text x="508" y="480" font-size="20" font-weight="700" fill="#0F172A">AP2</text>
+    <text x="596" y="480" font-size="18" fill="#475569">결제: 위임장, 증명</text>
+  </g>
+</svg>

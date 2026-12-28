@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 504" width="960" height="504" role="img" font-family="Pretendard, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif">
+<title>에이전트 = 모델 + 하니스</title>
+<desc>모델은 에이전트의 입력 중 하나이고, 지침과 규칙 파일, 도구, 샌드박스, 오케스트레이션, 가드레일과 훅, 관측성 여섯 가지가 하니스를 이룬다.</desc>
+<rect width="960" height="504" fill="#FFFFFF"/>
+<text x="40" y="48" font-size="26" font-weight="700" fill="#0F172A">에이전트 = 모델 + 하니스</text>
+
+<rect x="40" y="176" width="144" height="112" rx="12" fill="#F1F5F9" stroke="#94A3B8" stroke-width="2"/>
+<text x="112" y="224" font-size="22" font-weight="700" fill="#0F172A" text-anchor="middle">모델</text>
+<text x="112" y="256" font-size="18" fill="#475569" text-anchor="middle">날것의 엔진</text>
+<text x="208" y="246" font-size="36" font-weight="700" fill="#475569" text-anchor="middle">+</text>
+
+<rect x="232" y="88" width="688" height="288" rx="12" fill="#F0FDF4" stroke="#16A34A" stroke-width="2"/>
+<text x="256" y="124" font-size="22" font-weight="700" fill="#0F172A">하니스: 모델을 뺀 나머지 전부</text>
+
+<rect x="248" y="148" width="208" height="96" rx="12" fill="#DCFCE7" stroke="#16A34A" stroke-width="2"/>
+<text x="352" y="188" font-size="20" font-weight="700" fill="#0F172A" text-anchor="middle">지침·규칙 파일</text>
+<text x="352" y="218" font-size="17" fill="#475569" text-anchor="middle">AGENTS.md, 스킬</text>
+
+<rect x="472" y="148" width="208" height="96" rx="12" fill="#DCFCE7" stroke="#16A34A" stroke-width="2"/>
+<text x="576" y="188" font-size="20" font-weight="700" fill="#0F172A" text-anchor="middle">도구</text>
+<text x="576" y="218" font-size="17" fill="#475569" text-anchor="middle">함수, MCP, API</text>
+
+<rect x="696" y="148" width="208" height="96" rx="12" fill="#DCFCE7" stroke="#16A34A" stroke-width="2"/>
+<text x="800" y="188" font-size="20" font-weight="700" fill="#0F172A" text-anchor="middle">샌드박스</text>
+<text x="800" y="218" font-size="17" fill="#475569" text-anchor="middle">코드가 도는 환경</text>
+
+<rect x="248" y="260" width="208" height="96" rx="12" fill="#DCFCE7" stroke="#16A34A" stroke-width="2"/>
+<text x="352" y="300" font-size="20" font-weight="700" fill="#0F172A" text-anchor="middle">오케스트레이션</text>
+<text x="352" y="330" font-size="17" fill="#475569" text-anchor="middle">서브에이전트, 라우팅</text>
+
+<rect x="472" y="260" width="208" height="96" rx="12" fill="#DCFCE7" stroke="#16A34A" stroke-width="2"/>
+<text x="576" y="300" font-size="20" font-weight="700" fill="#0F172A" text-anchor="middle">가드레일·훅</text>
+<text x="576" y="330" font-size="17" fill="#475569" text-anchor="middle">결정적 코드로 강제</text>
+
+<rect x="696" y="260" width="208" height="96" rx="12" fill="#DCFCE7" stroke="#16A34A" stroke-width="2"/>
+<text x="800" y="300" font-size="20" font-weight="700" fill="#0F172A" text-anchor="middle">관측성</text>
+<text x="800" y="330" font-size="17" fill="#475569" text-anchor="middle">로그, 트레이스, 비용</text>
+
+<text x="576" y="424" font-size="20" font-weight="700" fill="#0F172A" text-anchor="middle">백서의 주장: 체감 행동은 모델보다 하니스가 더 좌우한다</text>
+<text x="576" y="460" font-size="17" fill="#475569" text-anchor="middle">하니스는 모델 제공자가 아니라 팀이 책임지는 표면적이다</text>
+</svg>

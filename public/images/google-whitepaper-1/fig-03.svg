@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 640" width="960" height="640" role="img" font-family="Pretendard, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif">
+  <title>에이전트 시스템 분류 Level 0에서 4까지</title>
+  <desc>모델만 쓰는 Level 0에서 시작해 도구, 계획, 다른 에이전트, 자기 확장이 차례로 더해지는 다섯 단계 사다리.</desc>
+  <rect width="960" height="640" fill="#FFFFFF"/>
+  <defs>
+    <marker id="a3" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#64748B"/>
+    </marker>
+  </defs>
+  <text x="40" y="48" font-size="26" font-weight="700" fill="#0F172A">에이전트 분류: 능력이 한 겹씩 쌓인다</text>
+
+  <!-- L0 -->
+  <rect x="40" y="72" width="880" height="72" rx="12" fill="#F1F5F9" stroke="#94A3B8" stroke-width="2"/>
+  <rect x="52" y="84" width="112" height="48" rx="10" fill="#64748B"/>
+  <text x="108" y="116" text-anchor="middle" font-size="20" font-weight="700" fill="#FFFFFF">Level 0</text>
+  <text x="188" y="104" font-size="22" font-weight="700" fill="#0F172A">핵심 추론 시스템</text>
+  <text x="188" y="130" font-size="18" fill="#475569">도구 없이 학습 지식만 사용. 어젯밤 경기 점수는 모른다</text>
+
+  <line x1="108" y1="146" x2="108" y2="174" stroke="#64748B" stroke-width="2.5" marker-end="url(#a3)"/>
+  <text x="128" y="167" font-size="18" font-weight="700" fill="#475569">+ 외부 도구 연결</text>
+
+  <!-- L1 -->
+  <rect x="40" y="176" width="880" height="72" rx="12" fill="#DBEAFE" stroke="#2563EB" stroke-width="2"/>
+  <rect x="52" y="188" width="112" height="48" rx="10" fill="#2563EB"/>
+  <text x="108" y="220" text-anchor="middle" font-size="20" font-weight="700" fill="#FFFFFF">Level 1</text>
+  <text x="188" y="208" font-size="22" font-weight="700" fill="#0F172A">연결형 문제 해결사</text>
+  <text x="188" y="234" font-size="18" fill="#475569">5단계 루프로 검색 API를 호출해 경기 결과를 답한다</text>
+
+  <line x1="108" y1="250" x2="108" y2="278" stroke="#64748B" stroke-width="2.5" marker-end="url(#a3)"/>
+  <text x="128" y="271" font-size="18" font-weight="700" fill="#475569">+ 계획과 컨텍스트 엔지니어링</text>
+
+  <!-- L2 -->
+  <rect x="40" y="280" width="880" height="72" rx="12" fill="#DBEAFE" stroke="#2563EB" stroke-width="2"/>
+  <rect x="52" y="292" width="112" height="48" rx="10" fill="#2563EB"/>
+  <text x="108" y="324" text-anchor="middle" font-size="20" font-weight="700" fill="#FFFFFF">Level 2</text>
+  <text x="188" y="312" font-size="22" font-weight="700" fill="#0F172A">전략적 문제 해결사</text>
+  <text x="188" y="338" font-size="18" fill="#475569">다부분 목표를 단계별 계획으로 푼다 (예: 두 사무실 중간 지점의 카페)</text>
+
+  <line x1="108" y1="354" x2="108" y2="382" stroke="#64748B" stroke-width="2.5" marker-end="url(#a3)"/>
+  <text x="128" y="375" font-size="18" font-weight="700" fill="#475569">+ 다른 에이전트를 도구처럼 사용</text>
+
+  <!-- L3 -->
+  <rect x="40" y="384" width="880" height="72" rx="12" fill="#EDE9FE" stroke="#7C3AED" stroke-width="2"/>
+  <rect x="52" y="396" width="112" height="48" rx="10" fill="#7C3AED"/>
+  <text x="108" y="428" text-anchor="middle" font-size="20" font-weight="700" fill="#FFFFFF">Level 3</text>
+  <text x="188" y="416" font-size="22" font-weight="700" fill="#0F172A">협업형 멀티 에이전트 시스템</text>
+  <text x="188" y="442" font-size="18" fill="#475569">Project Manager 에이전트가 전문 에이전트들에게 임무를 위임한다</text>
+
+  <line x1="108" y1="458" x2="108" y2="486" stroke="#64748B" stroke-width="2.5" marker-end="url(#a3)"/>
+  <text x="128" y="479" font-size="18" font-weight="700" fill="#475569">+ 새 도구·에이전트를 스스로 생성</text>
+
+  <!-- L4 -->
+  <rect x="40" y="488" width="880" height="72" rx="12" fill="#EDE9FE" stroke="#7C3AED" stroke-width="2"/>
+  <rect x="52" y="500" width="112" height="48" rx="10" fill="#7C3AED"/>
+  <text x="108" y="532" text-anchor="middle" font-size="20" font-weight="700" fill="#FFFFFF">Level 4</text>
+  <text x="188" y="520" font-size="22" font-weight="700" fill="#0F172A">자기 진화 시스템</text>
+  <text x="188" y="546" font-size="18" fill="#475569">능력 공백을 알아채 새 도구나 에이전트를 동적으로 만든다</text>
+
+  <!-- legend -->
+  <rect x="40" y="590" width="20" height="20" rx="4" fill="#F1F5F9" stroke="#94A3B8" stroke-width="2"/>
+  <text x="68" y="606" font-size="17" fill="#475569">모델만</text>
+  <rect x="180" y="590" width="20" height="20" rx="4" fill="#DBEAFE" stroke="#2563EB" stroke-width="2"/>
+  <text x="208" y="606" font-size="17" fill="#475569">도구를 쓰는 에이전트</text>
+  <rect x="428" y="590" width="20" height="20" rx="4" fill="#EDE9FE" stroke="#7C3AED" stroke-width="2"/>
+  <text x="456" y="606" font-size="17" fill="#475569">여러 에이전트·능력 확장</text>
+</svg>

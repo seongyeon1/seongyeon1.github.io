@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 512" width="960" height="512" role="img" font-family="Pretendard, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif">
+<title>이 백서의 지도: 스펙트럼과 세 가지 프레임</title>
+<desc>바이브 코딩에서 구조화된 AI 보조 코딩을 거쳐 에이전틱 엔지니어링으로 이어지는 스펙트럼과, 이를 떠받치는 컨텍스트 엔지니어링, 하니스, 팩토리 모델 세 가지 프레임을 한 장에 요약한 그림.</desc>
+<defs>
+<marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#64748B"/></marker>
+</defs>
+<rect width="960" height="512" fill="#FFFFFF"/>
+<text x="40" y="48" font-size="26" font-weight="700" fill="#0F172A">한눈에 보기: 스펙트럼과 세 가지 프레임</text>
+
+<rect x="40" y="80" width="264" height="120" rx="12" fill="#FEF3C7" stroke="#D97706" stroke-width="2"/>
+<text x="172" y="114" font-size="22" font-weight="700" fill="#0F172A" text-anchor="middle">바이브 코딩</text>
+<text x="172" y="148" font-size="18" fill="#475569" text-anchor="middle">검증: 대충 돌아가는지</text>
+<text x="172" y="176" font-size="18" fill="#475569" text-anchor="middle">범위: 프로토타입</text>
+
+<rect x="348" y="80" width="264" height="120" rx="12" fill="#F1F5F9" stroke="#94A3B8" stroke-width="2"/>
+<text x="480" y="114" font-size="22" font-weight="700" fill="#0F172A" text-anchor="middle">구조화된 AI 보조</text>
+<text x="480" y="148" font-size="18" fill="#475569" text-anchor="middle">검증: 수동 테스트</text>
+<text x="480" y="176" font-size="18" fill="#475569" text-anchor="middle">범위: 기존 코드의 기능</text>
+
+<rect x="656" y="80" width="264" height="120" rx="12" fill="#DCFCE7" stroke="#16A34A" stroke-width="2"/>
+<text x="788" y="114" font-size="22" font-weight="700" fill="#0F172A" text-anchor="middle">에이전틱 엔지니어링</text>
+<text x="788" y="148" font-size="18" fill="#475569" text-anchor="middle">검증: 자동 테스트·CI</text>
+<text x="788" y="176" font-size="18" fill="#475569" text-anchor="middle">범위: 프로덕션</text>
+
+<line x1="40" y1="232" x2="918" y2="232" stroke="#64748B" stroke-width="2.5" marker-end="url(#a1)"/>
+<text x="480" y="266" font-size="18" fill="#475569" text-anchor="middle">구분 기준은 AI 사용 여부가 아니라 출력 둘레의 구조, 검증, 사람의 판단</text>
+
+<text x="40" y="326" font-size="22" font-weight="700" fill="#0F172A">이 구조를 이루는 세 가지 프레임</text>
+
+<rect x="40" y="352" width="280" height="128" rx="12" fill="#DBEAFE" stroke="#2563EB" stroke-width="2"/>
+<text x="180" y="390" font-size="22" font-weight="700" fill="#0F172A" text-anchor="middle">컨텍스트 엔지니어링</text>
+<text x="180" y="426" font-size="18" fill="#475569" text-anchor="middle">에이전트에게 무엇을</text>
+<text x="180" y="454" font-size="18" fill="#475569" text-anchor="middle">줄지 설계한다</text>
+
+<rect x="340" y="352" width="280" height="128" rx="12" fill="#DBEAFE" stroke="#2563EB" stroke-width="2"/>
+<text x="480" y="390" font-size="22" font-weight="700" fill="#0F172A" text-anchor="middle">하니스 (harness)</text>
+<text x="480" y="426" font-size="18" fill="#475569" text-anchor="middle">에이전트 = 모델 + 하니스</text>
+<text x="480" y="454" font-size="18" fill="#475569" text-anchor="middle">모델 둘레의 모든 장치</text>
+
+<rect x="640" y="352" width="280" height="128" rx="12" fill="#DBEAFE" stroke="#2563EB" stroke-width="2"/>
+<text x="780" y="390" font-size="22" font-weight="700" fill="#0F172A" text-anchor="middle">팩토리 모델</text>
+<text x="780" y="426" font-size="18" fill="#475569" text-anchor="middle">산출물은 코드가 아니라</text>
+<text x="780" y="454" font-size="18" fill="#475569" text-anchor="middle">코드를 만드는 시스템</text>
+</svg>

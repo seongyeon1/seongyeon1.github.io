@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 536" width="960" height="536" role="img" font-family="Pretendard, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif">
+  <title>스킬의 3단계 점진적 로딩</title>
+  <desc>Level 1 메타데이터는 항상 컨텍스트에 있고, Level 2 SKILL.md 본문은 스킬이 발동할 때만, Level 3 번들 리소스는 필요할 때만 로드된다.</desc>
+  <rect width="960" height="536" fill="#FFFFFF"/>
+  <defs>
+    <marker id="a1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#64748B"/>
+    </marker>
+  </defs>
+  <text x="40" y="48" font-size="26" font-weight="700" fill="#0F172A">스킬은 세 단계로 나눠 로드된다</text>
+
+  <rect x="40" y="80" width="440" height="96" rx="12" fill="#DBEAFE" stroke="#2563EB" stroke-width="2"/>
+  <text x="64" y="118" font-size="22" font-weight="700" fill="#0F172A">Level 1  메타데이터</text>
+  <text x="64" y="152" font-size="20" fill="#0F172A">name + description</text>
+  <text x="520" y="118" font-size="20" font-weight="700" fill="#2563EB">매 턴 항상 컨텍스트에 있음</text>
+  <text x="520" y="152" font-size="18" fill="#475569">스킬이 100개여도 부담은 작은 토큰 비용</text>
+
+  <line x1="260" y1="176" x2="260" y2="238" stroke="#64748B" stroke-width="2.5" marker-end="url(#a1)"/>
+  <text x="284" y="214" font-size="18" fill="#475569">description이 작업과 맞는가?</text>
+
+  <rect x="40" y="240" width="440" height="96" rx="12" fill="#DCFCE7" stroke="#16A34A" stroke-width="2"/>
+  <text x="64" y="278" font-size="22" font-weight="700" fill="#0F172A">Level 2  SKILL.md 본문</text>
+  <text x="64" y="312" font-size="20" fill="#0F172A">절차와 지시</text>
+  <text x="520" y="278" font-size="20" font-weight="700" fill="#16A34A">스킬이 발동할 때만 로드</text>
+  <text x="520" y="312" font-size="18" fill="#475569">발동하지 않으면 본문은 디스크에 있음</text>
+
+  <line x1="260" y1="336" x2="260" y2="398" stroke="#64748B" stroke-width="2.5" marker-end="url(#a1)"/>
+  <text x="284" y="374" font-size="18" fill="#475569">본문이 파일이나 스크립트를 가리키는가?</text>
+
+  <rect x="40" y="400" width="440" height="96" rx="12" fill="#FEF3C7" stroke="#D97706" stroke-width="2"/>
+  <text x="64" y="438" font-size="22" font-weight="700" fill="#0F172A">Level 3  번들 리소스</text>
+  <text x="64" y="472" font-size="20" fill="#0F172A">references/  assets/  scripts/</text>
+  <text x="520" y="438" font-size="20" font-weight="700" fill="#D97706">필요한 것만 로드</text>
+  <text x="520" y="472" font-size="18" fill="#475569">scripts는 실행만 하고 토큰 창을 채우지 않음</text>
+</svg>

@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 592" width="960" height="592" role="img">
+<title>자동차 정비소 비유로 보는 A2A와 MCP</title>
+<desc>고객이 정비소 매니저 에이전트와 A2A로 대화하고, 매니저가 정비사 에이전트에게 위임하며, 정비사는 MCP로 정비 도구를 쓰고 A2A로 외부 부품 공급사 에이전트에게 주문하는 계층 구조</desc>
+<rect width="960" height="592" fill="#FFFFFF"/>
+<defs>
+<marker id="a4p" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 L8 4 L0 8 z" fill="#7C3AED"/></marker>
+<marker id="a4b" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 L8 4 L0 8 z" fill="#2563EB"/></marker>
+</defs>
+<g font-family="Pretendard, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif" fill="#0F172A">
+<text x="40" y="48" font-size="26" font-weight="700">정비소 비유로 보는 A2A와 MCP</text>
+
+<line x1="544" y1="92" x2="592" y2="92" stroke="#7C3AED" stroke-width="2.5" marker-end="url(#a4p)"/>
+<text x="608" y="99" font-size="20"><tspan font-weight="700" fill="#7C3AED">A2A</tspan> 에이전트 간 대화·위임</text>
+<line x1="544" y1="140" x2="592" y2="140" stroke="#2563EB" stroke-width="2.5" marker-end="url(#a4b)"/>
+<text x="608" y="147" font-size="20"><tspan font-weight="700" fill="#2563EB">MCP</tspan> 도구 호출의 표준 배관</text>
+
+<rect x="48" y="88" width="300" height="72" rx="12" fill="#F1F5F9" stroke="#94A3B8" stroke-width="2"/>
+<text x="198" y="132" font-size="21" font-weight="700" text-anchor="middle">고객</text>
+
+<line x1="198" y1="164" x2="198" y2="212" stroke="#7C3AED" stroke-width="2.5" marker-end="url(#a4p)"/>
+<text x="218" y="194" font-size="17" fill="#475569">덜컹거리는 소리가 나요</text>
+
+<rect x="48" y="216" width="300" height="72" rx="12" fill="#EDE9FE" stroke="#7C3AED" stroke-width="2"/>
+<text x="198" y="260" font-size="21" font-weight="700" text-anchor="middle">정비소 매니저 에이전트</text>
+
+<line x1="198" y1="292" x2="198" y2="340" stroke="#7C3AED" stroke-width="2.5" marker-end="url(#a4p)"/>
+<text x="218" y="322" font-size="17" fill="#475569">다회전 진단 후 위임</text>
+
+<rect x="48" y="344" width="300" height="72" rx="12" fill="#EDE9FE" stroke="#7C3AED" stroke-width="2"/>
+<text x="198" y="388" font-size="21" font-weight="700" text-anchor="middle">정비사 에이전트</text>
+
+<line x1="198" y1="420" x2="198" y2="468" stroke="#7C3AED" stroke-width="2.5" marker-end="url(#a4p)"/>
+<text x="218" y="450" font-size="17" fill="#475569">부품 재고 문의, 주문</text>
+
+<rect x="48" y="472" width="300" height="80" rx="12" fill="#EDE9FE" stroke="#7C3AED" stroke-width="2" stroke-dasharray="8 6"/>
+<text x="198" y="508" font-size="21" font-weight="700" text-anchor="middle">부품 공급사 에이전트</text>
+<text x="198" y="536" font-size="17" fill="#475569" text-anchor="middle">(외부)</text>
+
+<line x1="352" y1="380" x2="516" y2="380" stroke="#2563EB" stroke-width="2.5" marker-end="url(#a4b)"/>
+<text x="434" y="368" font-size="20" font-weight="700" fill="#2563EB" text-anchor="middle">MCP</text>
+
+<rect x="520" y="296" width="400" height="184" rx="12" fill="#DBEAFE" stroke="#2563EB" stroke-width="2"/>
+<text x="544" y="334" font-size="21" font-weight="700">정비사의 도구</text>
+<g font-family="Menlo, Consolas, 'Courier New', monospace" font-size="17">
+<text x="544" y="378">scan_vehicle_for_error_codes()</text>
+<text x="544" y="418">get_repair_procedure()</text>
+<text x="544" y="458">raise_platform()</text>
+</g>
+</g>
+</svg>

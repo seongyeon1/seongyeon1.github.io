@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 456" width="960" height="456" role="img" font-family="Pretendard, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif">
+<title>팩토리 모델의 조립 라인</title>
+<desc>스펙과 컨텍스트가 에이전트로 들어가고, 에이전트의 결과가 테스트와 품질 게이트를 거쳐 산출물이 되며, 실패는 피드백 루프로 에이전트에게 돌아간다. 가드레일이 모든 단계를 감싼다.</desc>
+<defs>
+<marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#64748B"/></marker>
+<marker id="b2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#D97706"/></marker>
+</defs>
+<rect width="960" height="456" fill="#FFFFFF"/>
+<text x="40" y="48" font-size="26" font-weight="700" fill="#0F172A">팩토리 모델: 개발자는 조립 라인을 설계한다</text>
+<text x="40" y="92" font-size="18" fill="#475569">성공 기준을 주고 에이전트가 반복하게 한다. 개발자는 라인 전체를 설계하고 품질을 보증한다.</text>
+
+<rect x="40" y="120" width="216" height="96" rx="12" fill="#DBEAFE" stroke="#2563EB" stroke-width="2"/>
+<text x="148" y="160" font-size="21" font-weight="700" fill="#0F172A" text-anchor="middle">스펙 + 컨텍스트</text>
+<text x="148" y="190" font-size="18" fill="#475569" text-anchor="middle">무엇을 만들지</text>
+
+<rect x="296" y="120" width="168" height="96" rx="12" fill="#DCFCE7" stroke="#16A34A" stroke-width="2"/>
+<text x="380" y="160" font-size="21" font-weight="700" fill="#0F172A" text-anchor="middle">에이전트</text>
+<text x="380" y="190" font-size="18" fill="#475569" text-anchor="middle">구현한다</text>
+
+<rect x="504" y="120" width="248" height="96" rx="12" fill="#FEF3C7" stroke="#D97706" stroke-width="2"/>
+<text x="628" y="160" font-size="21" font-weight="700" fill="#0F172A" text-anchor="middle">테스트 + 품질 게이트</text>
+<text x="628" y="190" font-size="18" fill="#475569" text-anchor="middle">정확성을 확인한다</text>
+
+<rect x="792" y="120" width="128" height="96" rx="12" fill="#F1F5F9" stroke="#94A3B8" stroke-width="2"/>
+<text x="856" y="176" font-size="21" font-weight="700" fill="#0F172A" text-anchor="middle">산출물</text>
+
+<line x1="258" y1="168" x2="292" y2="168" stroke="#64748B" stroke-width="2.5" marker-end="url(#a2)"/>
+<line x1="466" y1="168" x2="500" y2="168" stroke="#64748B" stroke-width="2.5" marker-end="url(#a2)"/>
+<line x1="754" y1="168" x2="788" y2="168" stroke="#64748B" stroke-width="2.5" marker-end="url(#a2)"/>
+
+<path d="M628 218 L628 276 L380 276 L380 220" fill="none" stroke="#D97706" stroke-width="2.5" marker-end="url(#b2)"/>
+<text x="504" y="312" font-size="18" fill="#475569" text-anchor="middle">피드백 루프: 실패를 에이전트에게 돌려 수정하게 한다</text>
+
+<rect x="40" y="352" width="880" height="64" rx="12" fill="#EDE9FE" stroke="#7C3AED" stroke-width="2"/>
+<text x="480" y="392" font-size="20" font-weight="700" fill="#0F172A" text-anchor="middle">가드레일 (모든 단계에 적용): 안전하고 예측 가능한 행동에 가둔다</text>
+</svg>

@@ -47,6 +47,14 @@ seriesOrder: 4
 
 백서는 4개 장으로 구성된다. 1장은 문제 정의와 품질의 네 기둥, 2장은 평가 방법, 3장은 관측성, 4장은 결론과 Flywheel이다(PDF p.7-8). 이 글도 같은 순서를 따른다.
 
+<Figure
+  src="/images/google-whitepaper-4/fig-01.svg"
+  alt="설계 단계의 아키텍처 요소라는 주장 아래 1장 품질의 네 기둥, 2장 평가, 3장 관측성, 4장 Flywheel이 각각 핵심 메시지로 이어지는 구조도"
+  caption="그림 1. 백서의 네 개 장과 세 개의 메시지 (필자 정리, PDF p.6-8, p.14 기반)"
+  width={960}
+  height={536}
+/>
+
 ## 1장 비결정적 세계의 에이전트 품질
 
 ### 왜 새 접근이 필요한가
@@ -117,29 +125,13 @@ Safety 기둥에 대해 백서는 Google Cloud의 에이전트 플랫폼 기능�
 
 2장은 평가를 위에서 아래로 진행하는 전략적 과정으로 설명한다. 컴포넌트 수준 지표의 바다에서 길을 잃지 않으려면, 실제 성공 여부라는 가장 중요한 지표를 먼저 보고 그다음 기술적 이유로 내려가라는 것이다. 두 단계다. 블랙박스로 시작해서 상자를 연다(PDF p.17).
 
-```text
- user goal
-    |
-    v
- +--------------------------------------+
- | Stage 1  Black Box (end-to-end)      |
- | task success / satisfaction / quality|
- +------------------+-------------------+
-                    | goal missed? abandoned? no convergence?
-                    v
- +--------------------------------------+
- | Stage 2  Glass Box (trajectory)      |
- | 1 LLM planning     4 RAG performance |
- | 2 tool usage       5 efficiency and  |
- | 3 tool response      robustness      |
- |   interpretation   6 multi-agent     |
- +------------------+-------------------+
-                    |
-                    v
-   from "answer is wrong" to "wrong because ..."
-```
-
-(구조 출처: PDF p.17-21, 필자가 도식화)
+<Figure
+  src="/images/google-whitepaper-4/fig-02.svg"
+  alt="사용자 목표를 1단계 블랙박스에서 평가하고, 목표 미달이면 2단계 글래스박스의 여섯 항목으로 궤적을 열어 틀린 이유를 찾는 흐름도"
+  caption="그림 2. Outside-In 평가의 두 단계 (필자 정리, PDF p.17-21 기반)"
+  width={960}
+  height={632}
+/>
 
 ### 1단계 블랙박스 End-to-End 평가
 
@@ -254,25 +246,13 @@ LLM 판사가 최종 응답을 채점한다면, Agent-as-a-Judge는 한 에이�
 
 머릿속은 읽을 수 없으니 에이전트가 남기는 증거를 분석한다. 그 기반이 Logs, Traces, Metrics다(PDF p.33).
 
-```text
- Logs (what happened)   structured events: prompts, tool I/O, errors
-    |
-    | stitched by trace_id (context propagation)
-    v
- Traces (why it happened)   spans + attributes, causal chain
-    |
-    | aggregate: average, sum, percentile
-    v
- Metrics (how well, on average)
-    +-- System   latency P50/P99, error rate, tokens per task,
-    |            API cost per run, task completion rate,
-    |            tool usage frequency
-    +-- Quality  correctness, trajectory adherence,
-                 safety, helpfulness
-                 (needs a judge layer: golden set or LLM judge)
-```
-
-(구조 출처: PDF p.33-41, 필자가 도식화)
+<Figure
+  src="/images/google-whitepaper-4/fig-03.svg"
+  alt="로그가 trace_id로 엮여 트레이스가 되고, 트레이스가 집계되어 시스템 메트릭과 품질 메트릭이 되는 관측성 세 기둥 도식"
+  caption="그림 3. 관측성의 세 기둥, 로그에서 메트릭까지 (필자 정리, PDF p.33-41 기반)"
+  width={960}
+  height={576}
+/>
 
 ### 기둥 1 Logging, 에이전트의 일기
 
@@ -369,27 +349,13 @@ LLM 판사가 최종 응답을 채점한다면, Agent-as-a-Judge는 한 에이�
 
 백서의 결론은 앞의 내용을 Flywheel이라는 하나의 운영 모델로 묶는다. 무거운 플라이휠은 첫 밀기가 가장 힘들지만 체계적인 평가가 꾸준히 힘을 더하면 관성이 붙어 품질과 신뢰의 선순환이 된다는 비유다. 이 규율이 "영리한 데모"와 "엔터프라이즈급 시스템"을 가른다고 한다(PDF p.46).
 
-```text
- Step 1  Define Quality (target)
-         four pillars give the evaluation its direction
-            |
-            v
- Step 2  Instrument for Visibility (foundation)
-         structured logs + end-to-end traces
-            |
-            v
- Step 3  Evaluate the Process (engine)
-         outside-in; LLM-as-a-Judge for speed, HITL for ground truth
-            |
-            v
- Step 4  Architect the Feedback Loop (momentum)
-         production failures -> Example Store / Memory Bank
-         -> refine Golden Set -> automated regression in next CI
-            |
-            +--------> back to Step 1 and Step 3
-```
-
-(구조 출처: PDF p.47, 필자가 도식화)
+<Figure
+  src="/images/google-whitepaper-4/fig-04.svg"
+  alt="품질 정의, 가시성 확보, 과정 평가, 피드백 루프 설계의 네 단계가 시계 방향으로 순환하는 Agent Quality Flywheel 도식"
+  caption="그림 4. Agent Quality Flywheel의 네 단계 (필자 정리, PDF p.46-47 기반)"
+  width={960}
+  height={528}
+/>
 
 각 단계를 풀어 쓰면 다음과 같다(PDF p.47).
 

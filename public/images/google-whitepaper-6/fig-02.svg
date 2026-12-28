@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 608" width="960" height="608" role="img">
+<title>CI/CD 3단계 깔때기</title>
+<desc>PR이 열린 뒤 병합 전 통합(CI), 병합 후 스테이징 검증(CD), 사람 승인을 거친 프로덕션 게이트 배포의 세 단계를 위에서 아래로 보여주는 그림</desc>
+<rect width="960" height="608" fill="#FFFFFF"/>
+<defs>
+<marker id="a2" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 L8 4 L0 8 z" fill="#64748B"/></marker>
+</defs>
+<g font-family="Pretendard, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif" fill="#0F172A">
+<text x="40" y="48" font-size="26" font-weight="700">에이전트 CI/CD 깔때기, 3단계</text>
+
+<rect x="64" y="68" width="120" height="40" rx="20" fill="#F1F5F9" stroke="#94A3B8" stroke-width="2"/>
+<text x="124" y="95" font-size="20" font-weight="700" text-anchor="middle">PR 열림</text>
+<text x="208" y="95" font-size="17" fill="#475569">오류를 일찍, 싸게 잡는 shifting left</text>
+<line x1="96" y1="110" x2="96" y2="140" stroke="#64748B" stroke-width="2.5" marker-end="url(#a2)"/>
+
+<rect x="48" y="144" width="864" height="112" rx="12" fill="#DBEAFE" stroke="#2563EB" stroke-width="2"/>
+<text x="72" y="190" font-size="22" font-weight="700" fill="#2563EB">1단계  병합 전 통합 (CI)</text>
+<text x="72" y="224" font-size="17" fill="#475569">PR 엔지니어에게 빠른 피드백</text>
+<text x="496" y="186" font-size="20">단위 테스트, 린트, 의존성 스캔</text>
+<text x="496" y="222" font-size="20" font-weight="700">+ 에이전트 품질 평가 스위트</text>
+
+<line x1="96" y1="260" x2="96" y2="300" stroke="#64748B" stroke-width="2.5" marker-end="url(#a2)"/>
+<text x="120" y="286" font-size="17" fill="#475569">통과하면 병합</text>
+
+<rect x="48" y="304" width="864" height="112" rx="12" fill="#FEF3C7" stroke="#D97706" stroke-width="2"/>
+<text x="72" y="350" font-size="22" font-weight="700" fill="#D97706">2단계  병합 후 스테이징 (CD)</text>
+<text x="72" y="384" font-size="17" fill="#475569">운영 준비성을 검증</text>
+<text x="496" y="346" font-size="20">부하 테스트, 원격 서비스 통합 테스트</text>
+<text x="496" y="382" font-size="20">사내 사용자 dogfooding</text>
+
+<line x1="96" y1="420" x2="96" y2="460" stroke="#64748B" stroke-width="2.5" marker-end="url(#a2)"/>
+<text x="120" y="446" font-size="17" fill="#475569">프로덕션 복제본에서 검증됨</text>
+
+<rect x="48" y="464" width="864" height="112" rx="12" fill="#DCFCE7" stroke="#16A34A" stroke-width="2"/>
+<text x="72" y="510" font-size="22" font-weight="700" fill="#16A34A">3단계  프로덕션 게이트 배포</text>
+<text x="72" y="544" font-size="17" fill="#475569">사람이 최종 승인</text>
+<text x="496" y="500" font-size="20" font-weight="700">Product Owner 승인 (HITL)</text>
+<text x="496" y="530" font-size="20">스테이징에서 테스트된 바로 그</text>
+<text x="496" y="558" font-size="20">산출물을 프로덕션으로 승격</text>
+</g>
+</svg>

@@ -60,24 +60,13 @@ seriesOrder: 8
 
 백서가 말하는 에이전트 인지 아키텍처의 필수 구성요소는 세 개다 (PDF p.5 ~ p.7). 원문의 그림 1은 이 구성을 그린 것이다. 아래 도식은 본문 서술을 바탕으로 필자가 다시 그린 것이며 원 그림과 같지 않다.
 
-```text
-        User query
-            |
-            v
-+----------------------------------------------+
-| ORCHESTRATION LAYER (loop)                   |
-|   gather info -> reason -> act / decide      |
-|   keeps: memory, state, reasoning, planning  |
-|                                              |
-|     +-----------+  call   +-----------+      |
-|     |   MODEL   |-------->|   TOOLS   |      |
-|     |  (LM)     |<--------|           |      |
-|     +-----------+ result  +-----------+      |
-+----------------------------------------------+
-            |
-            v
-      Final response
-```
+<Figure
+  src="/images/google-whitepaper-8/fig-01.svg"
+  alt="사용자 질의가 오케스트레이션 레이어로 들어가 모델과 도구가 호출과 결과를 주고받은 뒤 최종 응답이 나가는 구조"
+  caption="그림 1. 에이전트의 세 구성요소 (필자 정리, PDF p.5~7, p.9 기반)"
+  width={960}
+  height={448}
+/>
 
 | 구성요소 | 백서의 설명 | 쪽 |
 |---|---|---|
@@ -141,29 +130,15 @@ seriesOrder: 8
    - Final answer: 원래 질의에 대한 모델의 최종 답
 4. ReAct 루프가 끝나고 최종 답이 사용자에게 돌아간다.
 
-```text
-User query
-    |
-    v
-+------------------------+
-| prompt the model       |<----------------------+
-+------------------------+                       |
-    |                                            |
-    v                                            |
- Thought -> Action -> Action input               |
-                |                                |
-                v                                |
-      run tool (Flights/Search/Code/None)        |
-                |                                |
-                v                                |
-           Observation ---- need more? ----------+
-                |
-                | no
-                v
-           Final answer
-```
+<Figure
+  src="/images/google-whitepaper-8/fig-02.svg"
+  alt="Question에서 Thought, Action, Action input, 도구 실행, Observation을 거쳐 필요하면 반복하고 충분하면 Final answer를 내는 ReAct 루프"
+  caption="그림 2. ReAct 루프의 진행 순서 (필자 정리, PDF p.10~11 기반)"
+  width={960}
+  height={496}
+/>
 
-위 도식은 필자가 위 단계 목록을 그림으로 옮긴 것이다. 그림 2의 예시에서 핵심은 이렇다. 모델이 사전 지식으로 답을 추측(환각)할 수도 있었지만, Flights 도구로 실시간 외부 정보를 검색하고 그 사실 정보로 더 근거 있는 판단을 한 뒤 사용자에게 요약해 돌려준다 (PDF p.11).
+위 도식은 필자가 위 단계 목록을 그림으로 옮긴 것이다. 원문 그림 2의 예시에서 핵심은 이렇다. 모델이 사전 지식으로 답을 추측(환각)할 수도 있었지만, Flights 도구로 실시간 외부 정보를 검색하고 그 사실 정보로 더 근거 있는 판단을 한 뒤 사용자에게 요약해 돌려준다 (PDF p.11).
 
 이 절의 결론을 백서는 이렇게 정리한다. 에이전트 응답의 품질은 **모델이 이런 과제들에서 추론하고 행동하는 능력**에 직접 연결되며, 거기에는 알맞은 도구를 고르는 능력과 그 도구가 얼마나 잘 정의되어 있는지가 포함된다 (PDF p.12). 요리사가 신선한 재료와 손님의 피드백에 주의를 기울이듯, 건전한 추론과 신뢰할 수 있는 정보가 좋은 결과를 낸다는 말이다.
 
@@ -186,7 +161,7 @@ User query
 1. 예시를 통해 API 엔드포인트를 어떻게 쓰는지
 2. 호출에 성공하려면 어떤 인자가 필요한지
 
-Extension은 에이전트와 독립적으로 만들 수 있지만 에이전트 구성의 일부로 제공되어야 한다. 에이전트는 실행 시점에 모델과 예시를 보고 사용자 질의에 어떤 Extension이 맞는지(혹은 없는지) 동적으로 고른다. 백서는 이 **내장된 예시 타입**을 Extension의 핵심 강점으로 꼽는다 (PDF p.14). 에이전트, Extension, API는 1 대 다 관계다 (그림 5, PDF p.14). 개발자가 사용자 문제에 따라 Google Flights API나 Google Maps API를 고르듯, 에이전트와 모델 스택이 알려진 Extension 집합에서 가장 맞는 것을 고른다는 비유다 (PDF p.15). 문서는 Gemini 앱의 Settings에서 Extensions를 켜서 체험해 볼 수 있다고도 안내한다 (PDF p.15).
+Extension은 에이전트와 독립적으로 만들 수 있지만 에이전트 구성의 일부로 제공되어야 한다. 에이전트는 실행 시점에 모델과 예시를 보고 사용자 질의에 어떤 Extension이 맞는지(혹은 없는지) 동적으로 고른다. 백서는 이 **내장된 예시 타입**을 Extension의 핵심 강점으로 꼽는다 (PDF p.14). 에이전트, Extension, API는 1 대 다 관계다 (원문 그림 5, PDF p.14). 개발자가 사용자 문제에 따라 Google Flights API나 Google Maps API를 고르듯, 에이전트와 모델 스택이 알려진 Extension 집합에서 가장 맞는 것을 고른다는 비유다 (PDF p.15). 문서는 Gemini 앱의 Settings에서 Extensions를 켜서 체험해 볼 수 있다고도 안내한다 (PDF p.15).
 
 **샘플 Extension.** Google이 바로 가져다 쓸 수 있는 기본 제공 Extension을 둔다. 예시는 Code Interpreter로, 자연어 설명에서 Python 코드를 생성하고 실행한다. 백서의 코드는 Vertex AI의 `Extension.from_hub("code_interpreter")`로 확장을 불러와 `generate_and_execute` 작업에 "O(n) 시간에 이진 트리를 뒤집는 파이썬 메서드를 작성하라"는 질의를 넘기고, 생성된 코드를 출력하는 흐름이다 (PDF p.15 ~ p.17). 요약하면 Extension은 에이전트가 세계를 인지하고 상호작용하고 영향을 줄 수 있게 하며, 선택과 호출은 Extension 설정에 정의된 Examples가 이끈다 (PDF p.18).
 
@@ -199,23 +174,15 @@ Extensions와의 가장 큰 차이는 두 가지다 (PDF p.18).
 1. 모델은 함수와 인자를 **출력할 뿐 실제 API 호출을 하지 않는다**.
 2. Functions는 **클라이언트 쪽**에서 실행되고 Extensions는 **에이전트 쪽**에서 실행된다.
 
-그림 7과 8이 말하는 바는 Function도 에이전트도 Google Flights API와 직접 상호작용하지 않는다는 점이다. 실제 API 엔드포인트를 호출하는 논리와 실행은 에이전트에서 클라이언트 애플리케이션으로 넘어간다 (PDF p.19 ~ p.20). 두 방식의 흐름 차이를 필자가 도식으로 요약하면 다음과 같다.
+원문 그림 7과 8이 말하는 바는 Function도 에이전트도 Google Flights API와 직접 상호작용하지 않는다는 점이다. 실제 API 엔드포인트를 호출하는 논리와 실행은 에이전트에서 클라이언트 애플리케이션으로 넘어간다 (PDF p.19 ~ p.20). 두 방식의 흐름 차이를 필자가 도식으로 요약하면 다음과 같다.
 
-```text
-Extensions (agent-side execution)
-  Client --query--> Agent
-  Agent: model picks an Extension
-  Agent --calls API--> External API   (inside agent infra)
-  Agent <--result--- External API
-  Client <--answer-- Agent
-
-Functions (client-side execution)
-  Client --query--> Agent
-  Agent: model emits function_call(name, args)
-  Client <--function_call-- Agent     (no API call yet)
-  Client --calls API--> External API  (client code, client creds)
-  Client --(optional) result--> Agent
-```
+<Figure
+  src="/images/google-whitepaper-8/fig-03.svg"
+  alt="Extensions는 에이전트가 외부 API를 직접 호출하고 Functions는 모델이 함수 호출 정보만 내고 클라이언트 코드가 API를 호출하는 차이"
+  caption="그림 3. Extensions와 Functions, API 호출을 누가 실행하나 (필자 정리, PDF p.18~20, p.24 기반)"
+  width={960}
+  height={520}
+/>
 
 **Functions를 고르는 이유.** 백서가 드는 사유는 다섯 가지다 (PDF p.19 ~ p.20).
 
@@ -227,7 +194,7 @@ Functions (client-side execution)
 
 문서의 결론은 두 방식의 내부 구조 차이는 미묘하지만, 추가 제어권과 외부 인프라 의존성의 분리 덕분에 Function Calling이 개발자에게 매력적인 선택이라는 것이다 (PDF p.20).
 
-**사용 사례와 예시.** 가족 스키 여행 상담 에이전트(여행 컨시어지)를 예로 든다. 일반 프롬프트에서는 도시 목록이 사람이 읽는 문장으로 나오는데, 미들웨어에서 이미지와 데이터를 내려받으려면 파싱하기 불편하다. Function Calling을 쓰면 모델이 `display_cities`라는 함수 이름과 `cities`, `preferences` 인자를 담은 구조화된 JSON 형태의 호출을 만들어 준다 (PDF p.21 ~ p.22). 이 JSON은 클라이언트 쪽 서버로 보내져서, 이 예에서는 Google Places API로 도시 이미지를 조회하고 풍부한 콘텐츠로 사용자에게 돌려준다 (PDF p.22). 그림 9의 시퀀스 다이어그램이 이 수명주기를 보여 주며, 결과적으로 모델은 클라이언트 UI가 API를 부르는 데 필요한 파라미터의 "빈칸을 채우는" 역할을 한다 (PDF p.23).
+**사용 사례와 예시.** 가족 스키 여행 상담 에이전트(여행 컨시어지)를 예로 든다. 일반 프롬프트에서는 도시 목록이 사람이 읽는 문장으로 나오는데, 미들웨어에서 이미지와 데이터를 내려받으려면 파싱하기 불편하다. Function Calling을 쓰면 모델이 `display_cities`라는 함수 이름과 `cities`, `preferences` 인자를 담은 구조화된 JSON 형태의 호출을 만들어 준다 (PDF p.21 ~ p.22). 이 JSON은 클라이언트 쪽 서버로 보내져서, 이 예에서는 Google Places API로 도시 이미지를 조회하고 풍부한 콘텐츠로 사용자에게 돌려준다 (PDF p.22). 원문 그림 9의 시퀀스 다이어그램이 이 수명주기를 보여 주며, 결과적으로 모델은 클라이언트 UI가 API를 부르는 데 필요한 파라미터의 "빈칸을 채우는" 역할을 한다 (PDF p.23).
 
 백서가 덧붙이는 다른 시나리오도 있다 (PDF p.23 ~ p.24).
 
@@ -235,7 +202,7 @@ Functions (client-side execution)
 - 몇 초 이상 걸리는 비동기 작업을 돌릴 때
 - 함수 호출과 인자를 만든 시스템과 다른 기기에서 함수를 실행하고 싶을 때
 
-그리고 한 가지 설계 선택지를 분명히 한다. 그림 9 예시에서는 개발자가 API 결과를 에이전트에게 돌려주지 않았다. 이후 행동에 중요하지 않았기 때문이다. 하지만 애플리케이션 구조에 따라 외부 호출 결과를 에이전트에게 돌려서 이후의 추론과 행동 선택에 영향을 주는 편이 맞을 수 있고, 그 판단은 개발자에게 달려 있다 (PDF p.24). 즉 Functions의 핵심은 모델이 호출을 만들고, **루프에 결과를 되먹일지는 개발자가 정한다**는 점이다 (PDF p.27).
+그리고 한 가지 설계 선택지를 분명히 한다. 원문 그림 9 예시에서는 개발자가 API 결과를 에이전트에게 돌려주지 않았다. 이후 행동에 중요하지 않았기 때문이다. 하지만 애플리케이션 구조에 따라 외부 호출 결과를 에이전트에게 돌려서 이후의 추론과 행동 선택에 영향을 주는 편이 맞을 수 있고, 그 판단은 개발자에게 달려 있다 (PDF p.24). 즉 Functions의 핵심은 모델이 호출을 만들고, **루프에 결과를 되먹일지는 개발자가 정한다**는 점이다 (PDF p.27).
 
 **샘플 코드.** 백서는 gemini-2.0-flash-001 모델로 이 시나리오를 구성한다 (PDF p.24 ~ p.26). 흐름은 다음과 같다.
 
@@ -269,28 +236,17 @@ def handle(call):
 
 **구현.** 생성형 AI 에이전트의 Data Store는 보통 에이전트가 런타임에 접근하게 하려는 벡터 데이터베이스로 구현된다. 벡터 임베딩은 데이터를 표현하는 고차원 벡터다 (PDF p.28). 가장 널리 알려진 사용 예가 RAG이며, 모델의 지식 범위를 학습 데이터 너머로 넓히는 것이 목적이다. 접근 대상 데이터 형식은 웹사이트 콘텐츠, PDF, Word, CSV, 스프레드시트 같은 구조화 데이터, HTML, PDF, TXT 같은 비구조화 데이터다 (PDF p.28 ~ p.29). 에이전트와 Data Store의 관계는 1 대 다이고 미리 색인된 다양한 데이터를 나타낼 수 있다 (PDF p.29).
 
-요청 하나가 응답이 되기까지의 일반적인 수명주기는 다섯 단계다 (PDF p.29 ~ p.30, 그림 13).
+요청 하나가 응답이 되기까지의 일반적인 수명주기는 다섯 단계다 (PDF p.29 ~ p.30, 원문 그림 13).
 
-```text
-1. user query
-      |
-      v
-2. embedding model -> query embedding
-      |
-      v
-3. match against vector DB (e.g. ScaNN)
-      |
-      v
-4. matched content returned as text
-      |
-      v
-5. agent = query + retrieved content
-      |
-      +--> final answer to user
-      +--> or another vector search (refine)
-```
+<Figure
+  src="/images/google-whitepaper-8/fig-04.svg"
+  alt="사용자 질의가 임베딩, 벡터 DB 매칭, 텍스트 반환, 응답 구성을 거치고 다음 행동으로 최종 답이나 추가 검색을 하는 5단계"
+  caption="그림 4. Data Store 질의 처리 5단계 (필자 정리, PDF p.29~30 기반)"
+  width={960}
+  height={480}
+/>
 
-(위 도식은 필자가 단계 목록을 옮긴 것이다. 원문은 질의 임베딩 생성, SCaNN 같은 매칭 알고리즘으로 벡터 DB와 매칭, 텍스트 형태 반환, 에이전트가 질의와 검색 결과를 받아 응답 또는 행동 구성, 최종 응답 전달 순서로 서술한다.) 다음 행동은 최종 답일 수도 있고 결과를 다듬기 위한 추가 벡터 검색일 수도 있다 (PDF p.30). 그림 14는 ReAct 추론과 RAG를 함께 쓰는 애플리케이션 예시를 담고 있다 (PDF p.30 ~ p.31).
+(위 도식은 필자가 단계 목록을 옮긴 것이다. 원문은 질의 임베딩 생성, SCaNN 같은 매칭 알고리즘으로 벡터 DB와 매칭, 텍스트 형태 반환, 에이전트가 질의와 검색 결과를 받아 응답 또는 행동 구성, 최종 응답 전달 순서로 서술한다.) 다음 행동은 최종 답일 수도 있고 결과를 다듬기 위한 추가 벡터 검색일 수도 있다 (PDF p.30). 원문 그림 14는 ReAct 추론과 RAG를 함께 쓰는 애플리케이션 예시를 담고 있다 (PDF p.30 ~ p.31).
 
 ### 도구 유형 요약
 
@@ -335,7 +291,7 @@ def handle(call):
 
 백서는 프로덕션급 애플리케이션을 만들려면 지금까지의 핵심 구성요소에 더해 사용자 인터페이스, 평가 프레임워크, 지속적 개선 메커니즘 같은 것이 필요하다고 말한다 (PDF p.38). Google의 Vertex AI 플랫폼은 앞서 다룬 기본 요소를 갖춘 완전 관리형 환경을 제공하고, 자연어 인터페이스로 에이전트의 목표, 작업 지시, 도구, 위임용 sub-agent, 예시를 정의해 원하는 시스템 동작을 구성하게 한다. 테스트, 평가, 성능 측정, 디버깅, 품질 개선을 위한 개발 도구도 함께 제공해, 개발자가 에이전트 자체에 집중하고 인프라, 배포, 유지보수의 복잡성은 플랫폼이 맡는다고 설명한다 (PDF p.38). 앞 절의 끝에서는 Vertex AI agents와 Generative Playbooks가 이 구성요소들을 Google 규모의 관리형 제품으로 묶은 예로 예고된다 (PDF p.37).
 
-그림 15는 Vertex Agent Builder, Vertex Extensions, Vertex Function Calling, Vertex Example Store 등으로 구성한 종단 간 에이전트 아키텍처 예시이고, 프로덕션 준비 애플리케이션에 필요한 많은 요소를 담았다고 한다. 공식 문서에서 사전 구성된 샘플을 체험할 수 있다 (PDF p.38 ~ p.39). 이 부분은 제품 소개이므로 Vertex AI를 쓰지 않는 독자는 "프로덕션에 어떤 층이 필요한가"의 체크리스트로만 읽어도 충분하다.
+원문 그림 15는 Vertex Agent Builder, Vertex Extensions, Vertex Function Calling, Vertex Example Store 등으로 구성한 종단 간 에이전트 아키텍처 예시이고, 프로덕션 준비 애플리케이션에 필요한 많은 요소를 담았다고 한다. 공식 문서에서 사전 구성된 샘플을 체험할 수 있다 (PDF p.38 ~ p.39). 이 부분은 제품 소개이므로 Vertex AI를 쓰지 않는 독자는 "프로덕션에 어떤 층이 필요한가"의 체크리스트로만 읽어도 충분하다.
 
 ## 요약 부분이 남기는 메시지
 

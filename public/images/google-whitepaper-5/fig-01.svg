@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 544" width="960" height="544" role="img">
+<title>3겹 보안 구조</title>
+<desc>맨 아래 7개 기둥의 기본 층, 그 위에 고속 실행 통제, 맨 위에 능동적 에이전트 방어가 쌓인 3층 구조</desc>
+<rect width="960" height="544" fill="#FFFFFF"/>
+<g font-family="Pretendard, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif">
+<text x="40" y="48" font-size="26" font-weight="700" fill="#0F172A">보안 구조는 세 겹으로 쌓인다</text>
+
+<rect x="40" y="72" width="880" height="88" rx="12" fill="#EDE9FE" stroke="#7C3AED" stroke-width="2"/>
+<text x="64" y="106" font-size="21" font-weight="700" fill="#0F172A">3층  능동적 에이전트 방어</text>
+<text x="64" y="138" font-size="18" fill="#475569">Red / Blue / Green 팀 · Vibe Diff · 서킷 브레이커</text>
+
+<rect x="40" y="176" width="880" height="88" rx="12" fill="#DBEAFE" stroke="#2563EB" stroke-width="2"/>
+<text x="64" y="210" font-size="21" font-weight="700" fill="#0F172A">2층  고속 실행 통제</text>
+<text x="64" y="242" font-size="18" fill="#475569">샌드박스 · 공급망 · egress · 앱 로직 · MCP 게이트웨이</text>
+
+<rect x="40" y="280" width="880" height="220" rx="12" fill="#DCFCE7" stroke="#16A34A" stroke-width="2"/>
+<text x="64" y="314" font-size="21" font-weight="700" fill="#0F172A">1층  기본 층: 7-Pillar (안전한 harness)</text>
+
+<g fill="#FFFFFF" stroke="#16A34A" stroke-width="2">
+<rect x="56" y="332" width="200" height="72" rx="12"/>
+<rect x="272" y="332" width="200" height="72" rx="12"/>
+<rect x="488" y="332" width="200" height="72" rx="12"/>
+<rect x="704" y="332" width="200" height="72" rx="12"/>
+<rect x="56" y="416" width="200" height="72" rx="12"/>
+<rect x="272" y="416" width="200" height="72" rx="12"/>
+<rect x="488" y="416" width="200" height="72" rx="12"/>
+</g>
+<g text-anchor="middle" font-size="17" fill="#475569">
+<text x="156" y="358">기둥 1</text>
+<text x="372" y="358">기둥 2</text>
+<text x="588" y="358">기둥 3</text>
+<text x="804" y="358">기둥 4</text>
+<text x="156" y="442">기둥 5</text>
+<text x="372" y="442">기둥 6</text>
+<text x="588" y="442">기둥 7</text>
+</g>
+<g text-anchor="middle" font-size="19" font-weight="700" fill="#0F172A">
+<text x="156" y="386">인프라·네트워크</text>
+<text x="372" y="386">데이터</text>
+<text x="588" y="386">모델</text>
+<text x="804" y="386">앱·런타임</text>
+<text x="156" y="470">신원 (IAM)</text>
+<text x="372" y="470">관측성·보안 운영</text>
+<text x="588" y="470">거버넌스</text>
+</g>
+<text x="704" y="460" font-size="17" fill="#475569">본문 설명을 바탕으로</text>
+<text x="704" y="482" font-size="17" fill="#475569">재구성한 도식</text>
+</g>
+</svg>

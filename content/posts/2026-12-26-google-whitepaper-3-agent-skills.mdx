@@ -57,21 +57,13 @@ seriesOrder: 3
 
 핵심 설계는 **progressive disclosure**, 세 단계 로딩이다 (PDF p.10).
 
-```text
-Level 1  name + description
-         always in context, every turn
-            |
-            |  description matches the task?
-            v
-Level 2  SKILL.md body
-         loaded only when the skill triggers
-            |
-            |  body points to a file or script?
-            v
-Level 3  references/  assets/  scripts/
-         loaded only as needed
-         scripts run without filling the token window
-```
+<Figure
+  src="/images/google-whitepaper-3/fig-01.svg"
+  alt="스킬이 메타데이터, SKILL.md 본문, 번들 리소스의 세 단계로 필요할 때만 로드되는 흐름"
+  caption="그림 1. 점진적 로딩의 세 단계 (필자 정리, PDF p.10~11 기반)"
+  width={960}
+  height={536}
+/>
 
 그림에서 읽을 것은 비용 구조다. 설치된 스킬이 100개여도 매 턴 부담하는 것은 메타데이터의 작은 토큰 비용뿐이다 (PDF p.11).
 
@@ -145,18 +137,13 @@ MCP 쪽이 더 궁금하면 이 시리즈의 [2편, Agent Tools & Interoperabili
 
 논문은 분명히 선을 긋는다. 멀티 에이전트가 여전히 맞는 경우는 진짜 병렬성, 실제 능력 경계(접근 권한, 보안 자세, 외부 시스템이 다른 경우), 추상화 층이 실제로 다른 계층적 분해, 적대적 또는 견제 구조, 서브 에이전트 간 통신, 이종 모델 같은 상황이다 (PDF p.16). 스킬이 추가한 것은 "빠져 있던 아키텍처 프리미티브"이고, 기본값으로 멀티 에이전트로 지어진 많은 시스템이 "스킬을 가진 단일 에이전트"로 단순해질 수 있다고 말한다. 둘이 같이 쓰이는 경우도 있다. 각 전문 에이전트가 자기 범위의 스킬 라이브러리를 가지는 구성이다 (PDF p.17). 서브 에이전트가 이미 전문가라면 연구 에이전트에게 연구 스킬이 따로 필요하지 않을 수도 있다는 언급도 있다.
 
-```text
- [ multi-agent by default ]        [ single agent with skills ]
-
-   Router agent                     General-purpose agent
-    |   |   |                        |
-    v   v   v                        +-- skill: refund-policy
-   HR  Inv  Comp  ...                +-- skill: invoice-parsing
-   (N agents, N deploys,             +-- skill: onboarding-guide
-    N eval surfaces)                 +-- ...  (N folders)
-                                     |
-                                     +-- tools via MCP servers
-```
+<Figure
+  src="/images/google-whitepaper-3/fig-02.svg"
+  alt="멀티 에이전트 기본값과 스킬을 가진 단일 에이전트 구조를 나란히 비교한 그림"
+  caption="그림 2. 서브 에이전트 N개 대 스킬 폴더 N개 (필자 정리, PDF p.15~17 기반)"
+  width={960}
+  height={576}
+/>
 
 이 그림은 논문의 Figure가 아니라 본문 설명(PDF p.15~17)을 필자가 요약해 그린 것이다.
 
@@ -180,6 +167,14 @@ MCP 쪽이 더 궁금하면 이 시리즈의 [2편, Agent Tools & Interoperabili
 | Regression | 새 스킬이 기존 스킬과 겹쳐 잘 되던 라우팅을 깨뜨림 | 라이브러리 전체를 함께 돌릴 때만 |
 
 (PDF p.18~19). 논문의 Figure 1은 트리거와 실행 실패가 단일 턴 수준에서 나타나는 반면, 토큰 예산과 회귀 실패는 여러 스킬이 무거운 프로덕션 부하에서 상호작용할 때만 나타난다고 설명한다 (PDF p.19).
+
+<Figure
+  src="/images/google-whitepaper-3/fig-03.svg"
+  alt="트리거·실행 실패는 단일 턴에서, 토큰 예산·회귀 실패는 프로덕션 부하에서 드러나는 네 가지 실패 모드"
+  caption="그림 3. 스킬의 네 가지 실패 모드 (필자 정리, PDF p.18~19 기반)"
+  width={960}
+  height={568}
+/>
 
 ### 평가 도구함 (Table 1)
 
@@ -253,19 +248,13 @@ LLM-as-Judge에 관한 두 가지 "타협 불가" 조건도 있다. 참조 출�
 
 논문은 스킬이 엄격한 권한 단계를 거쳐 "졸업"해야 한다고 한다 (PDF p.26).
 
-```text
-  Read-Only          Draft-Only            Action-Allowed
-  -----------------  --------------------  ----------------------
-  fetch / describe   produce content for   run irreversible ops
-  only               human review          on real systems
-
-  gate:              gate:                 gate:
-  LLM-as-Judge,      golden set 20+,       full red-teaming,
-  90% trigger        human approval        sustained pass^k,
-  accuracy                                 no rollback events
-
-  --------------------- promotion goes left to right ------------>
-```
+<Figure
+  src="/images/google-whitepaper-3/fig-04.svg"
+  alt="읽기 전용, 초안 전용, 행동 허용 세 권한 단계와 단계별 졸업 조건"
+  caption="그림 4. 스킬 권한 사다리 (필자 정리, PDF p.26 기반)"
+  width={960}
+  height={520}
+/>
 
 Action-Allowed 단계의 핵심 지표는 pass^k다. 평가를 k번 돌려 매번 성공해야 통과로 센다. 우연한 한 번의 성공이 아니라 일관된 성공을 재는 지표다. 논문은 tau-bench에서 GPT-4o가 pass^1은 61%였지만 pass^8에서는 25% 아래로 떨어졌다고 인용하며, 단일 실행의 성공은 프로덕션 신뢰성의 약한 예측 변수라고 해석한다 (PDF p.27). 임계값을 보정할 때 고려할 두 요인도 제시된다.
 

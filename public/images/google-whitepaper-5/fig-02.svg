@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 528" width="960" height="528" role="img">
+<title>Red·Blue·Green 트라이어드의 세 단계 연동</title>
+<desc>Planner, Evaluator, Executor 세 단계마다 주 흐름과 곁에서 돕는 방어 장치를 나란히 보여 주는 도식</desc>
+<defs>
+<marker id="a2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#64748B"/></marker>
+</defs>
+<rect width="960" height="528" fill="#FFFFFF"/>
+<g font-family="Pretendard, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif">
+<text x="40" y="48" font-size="26" font-weight="700" fill="#0F172A">세 단계마다 곁에서 지켜보는 장치가 다르다</text>
+
+<g fill="#F1F5F9" stroke="#94A3B8" stroke-width="2">
+<rect x="40" y="80" width="264" height="56" rx="12"/>
+<rect x="348" y="80" width="264" height="56" rx="12"/>
+<rect x="656" y="80" width="264" height="56" rx="12"/>
+</g>
+<g text-anchor="middle" font-size="22" font-weight="700" fill="#0F172A">
+<text x="172" y="116">Planner 단계</text>
+<text x="480" y="116">Evaluator 단계</text>
+<text x="788" y="116">Executor 단계</text>
+</g>
+<line x1="308" y1="108" x2="344" y2="108" stroke="#64748B" stroke-width="2.5" marker-end="url(#a2)"/>
+<line x1="616" y1="108" x2="652" y2="108" stroke="#64748B" stroke-width="2.5" marker-end="url(#a2)"/>
+
+<g fill="#FFFFFF" stroke="#94A3B8" stroke-width="2">
+<rect x="40" y="152" width="264" height="104" rx="12"/>
+<rect x="348" y="152" width="264" height="104" rx="12"/>
+<rect x="656" y="152" width="264" height="104" rx="12"/>
+</g>
+<g text-anchor="middle">
+<g font-size="17" fill="#475569">
+<text x="172" y="180">주 흐름</text>
+<text x="480" y="180">주 흐름</text>
+<text x="788" y="180">주 흐름</text>
+</g>
+<g font-size="20" fill="#0F172A">
+<text x="172" y="212">주 에이전트가</text>
+<text x="172" y="238">계획을 작성</text>
+<text x="480" y="212">Evaluator quorum이</text>
+<text x="480" y="238">실행 trace를 검토</text>
+<text x="788" y="212">Executor가 downscoped</text>
+<text x="788" y="238">작업을 수행</text>
+</g>
+</g>
+
+<rect x="40" y="272" width="264" height="168" rx="12" fill="#FEF3C7" stroke="#D97706" stroke-width="2"/>
+<rect x="348" y="272" width="264" height="168" rx="12" fill="#DBEAFE" stroke="#2563EB" stroke-width="2"/>
+<rect x="656" y="272" width="264" height="168" rx="12" fill="#DCFCE7" stroke="#16A34A" stroke-width="2"/>
+<g text-anchor="middle">
+<g font-size="17" fill="#475569">
+<text x="172" y="300">곁에서 하는 일</text>
+<text x="480" y="300">곁에서 하는 일</text>
+<text x="788" y="300">곁에서 하는 일</text>
+</g>
+<g font-size="20" font-weight="700" fill="#0F172A">
+<text x="172" y="332">위협 모델링 skill</text>
+<text x="480" y="332">Blue 팀 (방어)</text>
+<text x="788" y="332">Green 팀 (수리)</text>
+</g>
+<g font-size="18" fill="#0F172A">
+<text x="172" y="366">논리 결함과 정책</text>
+<text x="172" y="392">위반을 실행 전에</text>
+<text x="172" y="418">점검</text>
+<text x="480" y="366">AgBOM 검증,</text>
+<text x="480" y="392">semantic context의</text>
+<text x="480" y="418">의도 이탈 감시</text>
+<text x="788" y="366">도구 실행 감시,</text>
+<text x="788" y="392">Stateful Quarantine</text>
+<text x="788" y="418">또는 자동 리팩터링</text>
+</g>
+</g>
+
+<rect x="40" y="464" width="880" height="48" rx="12" fill="#F1F5F9" stroke="#94A3B8" stroke-width="2"/>
+<text x="480" y="495" text-anchor="middle" font-size="18" fill="#475569">Red 팀이 어느 단계에 들어가는지는 문서에 명시되어 있지 않다</text>
+</g>
+</svg>

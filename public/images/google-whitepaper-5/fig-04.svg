@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 640" width="960" height="640" role="img">
+<title>평가 7개 차원과 평가 방법의 대응</title>
+<desc>평가 차원 일곱 가지와 안전 항목을 행으로, 평가 방법 일곱 가지를 열로 놓고 문서가 권장한 대응을 점으로 표시한 표</desc>
+<rect width="960" height="640" fill="#FFFFFF"/>
+<g font-family="Pretendard, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif">
+<text x="40" y="48" font-size="26" font-weight="700" fill="#0F172A">평가 차원마다 신호를 주는 방법이 다르다</text>
+
+<rect x="826" y="72" width="94" height="476" fill="#F1F5F9"/>
+
+<g text-anchor="middle" font-size="17" font-weight="700" fill="#0F172A">
+<text x="309" y="98">자동 기능</text><text x="309" y="120">테스트</text>
+<text x="403" y="98">보안·안전</text><text x="403" y="120">평가</text>
+<text x="497" y="98">AI 심사자</text><text x="497" y="120">(judge)</text>
+<text x="591" y="98">브라우저</text><text x="591" y="120">테스트</text>
+<text x="685" y="98">궤적</text><text x="685" y="120">점검</text>
+<text x="779" y="98">사람</text><text x="779" y="120">리뷰</text>
+<text x="873" y="98">온라인</text><text x="873" y="120">평가</text>
+</g>
+
+<g fill="#E2E8F0">
+<rect x="40" y="144" width="880" height="28"/>
+<rect x="40" y="292" width="880" height="28"/>
+<rect x="40" y="480" width="880" height="28"/>
+</g>
+<g font-size="17" font-weight="700" fill="#475569">
+<text x="48" y="165">사용자가 직접 겪는 차원</text>
+<text x="48" y="313">내부에서 일어나는 차원</text>
+<text x="48" y="501">횡단 항목</text>
+</g>
+
+<g stroke="#94A3B8" stroke-width="1" opacity="0.6">
+<line x1="40" y1="72" x2="920" y2="72"/>
+<line x1="40" y1="144" x2="920" y2="144"/>
+<line x1="40" y1="212" x2="920" y2="212"/>
+<line x1="40" y1="252" x2="920" y2="252"/>
+<line x1="40" y1="292" x2="920" y2="292"/>
+<line x1="40" y1="360" x2="920" y2="360"/>
+<line x1="40" y1="400" x2="920" y2="400"/>
+<line x1="40" y1="440" x2="920" y2="440"/>
+<line x1="40" y1="480" x2="920" y2="480"/>
+<line x1="40" y1="548" x2="920" y2="548"/>
+</g>
+
+<g font-size="19" fill="#0F172A">
+<text x="48" y="198">1 의도 만족</text>
+<text x="48" y="238">2 기능 정확성</text>
+<text x="48" y="278">3 시각·동작 정확성</text>
+<text x="48" y="346">4 비용·효율</text>
+<text x="48" y="386">5 코드 품질·관례</text>
+<text x="48" y="426">6 궤적 품질</text>
+<text x="48" y="466">7 자기 수리</text>
+<text x="48" y="534">안전·책임 있는 AI</text>
+</g>
+
+<g fill="#2563EB">
+<circle cx="497" cy="192" r="10"/>
+<circle cx="779" cy="192" r="10"/>
+<circle cx="309" cy="232" r="10"/>
+<circle cx="591" cy="272" r="10"/>
+<circle cx="309" cy="380" r="10"/>
+<circle cx="497" cy="380" r="10"/>
+<circle cx="779" cy="380" r="10"/>
+<circle cx="497" cy="420" r="10"/>
+<circle cx="685" cy="420" r="10"/>
+<circle cx="685" cy="460" r="10"/>
+<circle cx="403" cy="528" r="10"/>
+<circle cx="779" cy="528" r="10"/>
+</g>
+<g fill="#FFFFFF" stroke="#2563EB" stroke-width="2.5">
+<circle cx="873" cy="192" r="9"/>
+<circle cx="873" cy="232" r="9"/>
+<circle cx="873" cy="272" r="9"/>
+<circle cx="873" cy="340" r="9"/>
+<circle cx="873" cy="380" r="9"/>
+<circle cx="873" cy="420" r="9"/>
+<circle cx="873" cy="460" r="9"/>
+<circle cx="873" cy="528" r="9"/>
+</g>
+
+<text x="528" y="346" text-anchor="middle" font-size="18" font-weight="700" fill="#D97706">전용 평가 방법이 명시되지 않음</text>
+
+<circle cx="56" cy="578" r="10" fill="#2563EB"/>
+<text x="76" y="584" font-size="17" fill="#475569">문서가 권장한 대응</text>
+<circle cx="300" cy="578" r="9" fill="#FFFFFF" stroke="#2563EB" stroke-width="2.5"/>
+<text x="320" y="584" font-size="17" fill="#475569">온라인 평가: 표본 비율로 전 차원에 적용</text>
+<text x="40" y="616" font-size="17" fill="#475569">자동 기능 테스트는 5번 중 규칙 검사 가능한 부분만 해당. 행 묶음은 필자 구분.</text>
+</g>
+</svg>

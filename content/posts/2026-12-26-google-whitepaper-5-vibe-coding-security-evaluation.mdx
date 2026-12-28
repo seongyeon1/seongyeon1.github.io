@@ -66,20 +66,13 @@ seriesOrder: 5
 
 문서는 보안 구조를 세 겹으로 설명한다. 맨 아래에 7개 기둥으로 된 기본 층이 있고, 그 위에 고속 실행 통제, 맨 위에 능동적 에이전트 방어가 있다 (PDF p.8~9). Figure 1이 이 구조를 그린다고 하는데 추출된 텍스트에는 그림 내용이 없어, 아래 도식은 본문 설명을 바탕으로 필자가 재구성한 것이다.
 
-```text
-+--------------------------------------------------------------+
-| Active agentic defence                                       |
-|  Red / Blue / Green teaming, Vibe Diff, circuit breaker      |
-+--------------------------------------------------------------+
-| High-velocity execution controls                             |
-|  sandbox, supply chain, egress, app logic, MCP gateway       |
-+--------------------------------------------------------------+
-| 7-pillar baseline (the secure harness)                       |
-|  1 Infra and Network      2 Data         3 Model             |
-|  4 App and Runtime        5 IAM          6 Observability     |
-|  7 Governance                                                |
-+--------------------------------------------------------------+
-```
+<Figure
+  src="/images/google-whitepaper-5/fig-01.svg"
+  alt="맨 아래 7개 기둥의 기본 층, 그 위에 고속 실행 통제, 맨 위에 능동적 에이전트 방어가 쌓인 3층 보안 구조"
+  caption="그림 1. 3겹 보안 구조 (필자 정리, PDF p.8~9 기반)"
+  width={960}
+  height={544}
+/>
 
 ### Context-as-a-Perimeter
 
@@ -223,18 +216,13 @@ LLM은 존재하지 않는 소프트웨어 패키지 이름을 자주 지어낸�
 
 그 위에서 트라이어드가 에이전트 동작을 세 단계에 걸쳐 조정한다 (PDF p.23).
 
-```text
- Planner phase        Evaluator phase          Executor phase
- --------------       -----------------        ------------------
- Primary agent        Evaluator quorum         Executor runs the
- drafts a plan   -->  reviews the proposed --> downscoped action
-                      execution trace
- Threat-modelling     Blue: verify AgBOM,      Green: watch tool
- skill checks the     watch semantic           execution, ready to
- plan for logic       context for intent       quarantine or
- flaws and policy     drift                    auto-refactor
- violations
-```
+<Figure
+  src="/images/google-whitepaper-5/fig-02.svg"
+  alt="Planner, Evaluator, Executor 세 단계마다 주 흐름과 곁에서 지켜보는 위협 모델링 skill, Blue 팀, Green 팀이 나란히 놓인 도식"
+  caption="그림 2. Red·Blue·Green 트라이어드의 세 단계 연동 (필자 정리, PDF p.23 기반)"
+  width={960}
+  height={528}
+/>
 
 여기서 Red 팀의 역할이 단계별로 어디에 들어가는지는 문서에 명시되어 있지 않다. Planner 단계는 threat-modelling skill, Evaluator 단계는 Blue, Executor 단계는 Green으로 서술될 뿐이다. 이 점은 아래 한계 절에서 다시 언급한다.
 
@@ -254,31 +242,13 @@ LLM은 존재하지 않는 소프트웨어 패키지 이름을 자주 지어낸�
 
 제어 흐름은 다음과 같다 (PDF p.25).
 
-```text
- [agent about to modify codebase]
-            |
-            v
-   create version-control checkpoint
-            |
-            v
-   agent works ... ABA compares Vibe Trajectory with AgBOM
-            |
-            v
-   instability detected? --no--> continue
-            |
-           yes
-            v
-   Agent Trust Score drops
-            |
-   score below threshold?
-            |
-           yes
-            v
-   circuit breaker trips:
-     roll back to checkpoint
-     revoke tool access, freeze autonomous execution
-     preserve state for forensics
-```
+<Figure
+  src="/images/google-whitepaper-5/fig-03.svg"
+  alt="체크포인트 생성 후 불안정이 감지되면 신뢰 점수가 떨어지고, 임계값 아래에서 서킷 브레이커가 롤백과 권한 회수, 상태 보존을 수행하는 흐름도"
+  caption="그림 3. 체크포인트와 서킷 브레이커의 제어 흐름 (필자 정리, PDF p.25 기반)"
+  width={960}
+  height={640}
+/>
 
 체크포인트 생성이 코드베이스를 수정하기 전의 필수 조건으로 규정된 점이 실무적이다. 롤백이 가능하려면 먼저 되돌릴 지점이 있어야 한다.
 
@@ -317,20 +287,13 @@ LLM은 존재하지 않는 소프트웨어 패키지 이름을 자주 지어낸�
 
 차원은 두 그룹이다. 사용자가 직접 겪는 user-facing 차원과, 사용자에게 보이지 않게 에이전트가 하는 일인 internal 차원이다. 여기에 Safety and responsible AI가 가로지르는 횡단 항목으로 얹혀 코드 취약점, 거절 행동, 콘텐츠 안전, IP 노출을 각 차원과 함께 평가한다 (PDF p.29).
 
-```text
- Evaluation dimensions
- +--------------------------------------------------------------+
- | User-facing                                                  |
- |  1 Intent satisfaction   2 Functional correctness            |
- |  3 Visual and behavioural correctness                        |
- +--------------------------------------------------------------+
- | Internal                                                     |
- |  4 Cost and efficiency   5 Code quality and conventions      |
- |  6 Trajectory quality    7 Self-repair behaviour             |
- +--------------------------------------------------------------+
- | Transversal: Safety and responsible AI (alongside every row) |
- +--------------------------------------------------------------+
-```
+<Figure
+  src="/images/google-whitepaper-5/fig-04.svg"
+  alt="평가 차원 일곱 가지와 안전 항목을 행으로, 평가 방법 일곱 가지를 열로 놓고 권장 대응을 점으로 표시한 표"
+  caption="그림 4. 평가 7개 차원과 평가 방법의 대응 (필자 정리, PDF p.29~33 기반)"
+  width={960}
+  height={640}
+/>
 
 그룹 분류가 정확히 어느 차원을 어느 그룹에 넣는지는 Figure 3(PDF p.30)에 있고 추출 텍스트에는 없다. 위 도식은 본문의 "사용자가 직접 경험하는 것"이라는 정의에 맞춰 필자가 나눈 것이므로 원본과 다를 수 있다.
 

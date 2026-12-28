@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 520" width="960" height="520" role="img">
+  <title>Extensions와 Functions의 실행 위치 비교</title>
+  <desc>Extensions는 에이전트가 외부 API를 직접 호출하고, Functions는 모델이 함수 호출 정보만 만들어 클라이언트에 돌려주면 클라이언트 코드가 API를 호출한다.</desc>
+  <rect width="960" height="520" fill="#FFFFFF"/>
+  <defs>
+    <marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" fill="#64748B"/>
+    </marker>
+  </defs>
+  <g font-family="Pretendard, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif">
+    <text x="40" y="48" font-size="26" font-weight="700" fill="#0F172A">API 호출은 누가 실행하나</text>
+
+    <!-- Panel 1: Extensions -->
+    <rect x="24" y="72" width="912" height="160" rx="12" fill="#FFFFFF" stroke="#2563EB" stroke-width="2"/>
+    <text x="48" y="104" font-size="20" font-weight="700" fill="#2563EB">Extensions : 에이전트 쪽에서 실행</text>
+
+    <rect x="56" y="128" width="192" height="80" rx="12" fill="#F1F5F9" stroke="#94A3B8" stroke-width="2"/>
+    <text x="152" y="164" font-size="20" font-weight="700" fill="#0F172A" text-anchor="middle">클라이언트</text>
+    <text x="152" y="190" font-size="17" fill="#475569" text-anchor="middle">질의 · 응답</text>
+
+    <rect x="384" y="128" width="192" height="80" rx="12" fill="#DBEAFE" stroke="#2563EB" stroke-width="2"/>
+    <text x="480" y="164" font-size="20" font-weight="700" fill="#0F172A" text-anchor="middle">에이전트</text>
+    <text x="480" y="190" font-size="17" fill="#475569" text-anchor="middle">API를 직접 호출</text>
+
+    <rect x="712" y="128" width="192" height="80" rx="12" fill="#F1F5F9" stroke="#94A3B8" stroke-width="2"/>
+    <text x="808" y="164" font-size="20" font-weight="700" fill="#0F172A" text-anchor="middle">외부 API</text>
+    <text x="808" y="190" font-size="17" fill="#475569" text-anchor="middle">Google Flights 등</text>
+
+    <line x1="248" y1="152" x2="384" y2="152" stroke="#64748B" stroke-width="2.5" marker-end="url(#a3)"/>
+    <text x="316" y="144" font-size="17" fill="#475569" text-anchor="middle">질의</text>
+    <line x1="384" y1="184" x2="248" y2="184" stroke="#64748B" stroke-width="2.5" marker-end="url(#a3)"/>
+    <text x="316" y="206" font-size="17" fill="#475569" text-anchor="middle">답</text>
+    <line x1="576" y1="152" x2="712" y2="152" stroke="#64748B" stroke-width="2.5" marker-end="url(#a3)"/>
+    <text x="644" y="144" font-size="17" fill="#475569" text-anchor="middle">API 호출</text>
+    <line x1="712" y1="184" x2="576" y2="184" stroke="#64748B" stroke-width="2.5" marker-end="url(#a3)"/>
+    <text x="644" y="206" font-size="17" fill="#475569" text-anchor="middle">결과</text>
+
+    <!-- Panel 2: Functions -->
+    <rect x="24" y="248" width="912" height="248" rx="12" fill="#FFFFFF" stroke="#16A34A" stroke-width="2"/>
+    <text x="48" y="280" font-size="20" font-weight="700" fill="#16A34A">Functions : 클라이언트 쪽에서 실행</text>
+
+    <rect x="56" y="304" width="192" height="80" rx="12" fill="#DCFCE7" stroke="#16A34A" stroke-width="2"/>
+    <text x="152" y="340" font-size="20" font-weight="700" fill="#0F172A" text-anchor="middle">클라이언트</text>
+    <text x="152" y="366" font-size="17" fill="#475569" text-anchor="middle">API를 직접 호출</text>
+
+    <rect x="384" y="304" width="192" height="80" rx="12" fill="#F1F5F9" stroke="#94A3B8" stroke-width="2"/>
+    <text x="480" y="340" font-size="20" font-weight="700" fill="#0F172A" text-anchor="middle">에이전트</text>
+    <text x="480" y="366" font-size="17" fill="#475569" text-anchor="middle">함수·인자만 출력</text>
+
+    <rect x="712" y="304" width="192" height="80" rx="12" fill="#F1F5F9" stroke="#94A3B8" stroke-width="2"/>
+    <text x="808" y="340" font-size="20" font-weight="700" fill="#0F172A" text-anchor="middle">외부 API</text>
+    <text x="808" y="366" font-size="17" fill="#475569" text-anchor="middle">Google Flights 등</text>
+
+    <line x1="248" y1="328" x2="384" y2="328" stroke="#64748B" stroke-width="2.5" marker-end="url(#a3)"/>
+    <text x="316" y="320" font-size="17" fill="#475569" text-anchor="middle">질의</text>
+    <line x1="384" y1="360" x2="248" y2="360" stroke="#64748B" stroke-width="2.5" marker-end="url(#a3)"/>
+    <text x="316" y="382" font-size="17" fill="#475569" text-anchor="middle">function_call</text>
+
+    <path d="M152 384 V424 H808 V384" fill="none" stroke="#64748B" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#a3)"/>
+    <text x="480" y="452" font-size="17" fill="#475569" text-anchor="middle">클라이언트 코드가 API를 호출</text>
+    <text x="480" y="480" font-size="17" fill="#475569" text-anchor="middle">결과를 에이전트에 돌려줄지는 개발자가 정한다</text>
+  </g>
+</svg>

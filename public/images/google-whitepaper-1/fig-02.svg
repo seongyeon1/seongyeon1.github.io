@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 632" width="960" height="632" role="img" font-family="Pretendard, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif">
+  <title>문제 해결 5단계 루프</title>
+  <desc>미션 받기, 장면 훑기, 생각하기, 행동하기, 관찰하기의 다섯 단계이며 3단계부터 5단계가 미션 달성까지 반복된다.</desc>
+  <rect width="960" height="632" fill="#FFFFFF"/>
+  <defs>
+    <marker id="a2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#64748B"/>
+    </marker>
+  </defs>
+  <text x="40" y="48" font-size="26" font-weight="700" fill="#0F172A">문제 해결 5단계 루프</text>
+
+  <!-- Step 1 -->
+  <rect x="112" y="80" width="560" height="72" rx="12" fill="#FEF3C7" stroke="#D97706" stroke-width="2"/>
+  <circle cx="148" cy="116" r="20" fill="#D97706"/>
+  <text x="148" y="124" text-anchor="middle" font-size="22" font-weight="700" fill="#FFFFFF">1</text>
+  <text x="184" y="108" font-size="22" font-weight="700" fill="#0F172A">미션 받기 <tspan font-size="17" font-weight="400" fill="#475569" dx="8">Get the Mission</tspan></text>
+  <text x="184" y="136" font-size="18" fill="#0F172A">사용자 목표 또는 자동 트리거로 시작</text>
+
+  <!-- Step 2 -->
+  <rect x="112" y="176" width="560" height="72" rx="12" fill="#EDE9FE" stroke="#7C3AED" stroke-width="2"/>
+  <circle cx="148" cy="212" r="20" fill="#7C3AED"/>
+  <text x="148" y="220" text-anchor="middle" font-size="22" font-weight="700" fill="#FFFFFF">2</text>
+  <text x="184" y="204" font-size="22" font-weight="700" fill="#0F172A">장면 훑기 <tspan font-size="17" font-weight="400" fill="#475569" dx="8">Scan the Scene</tspan></text>
+  <text x="184" y="232" font-size="18" fill="#0F172A">요청·메모리·도구를 훑어 컨텍스트 수집</text>
+
+  <!-- Step 3 -->
+  <rect x="112" y="272" width="560" height="72" rx="12" fill="#DBEAFE" stroke="#2563EB" stroke-width="2"/>
+  <circle cx="148" cy="308" r="20" fill="#2563EB"/>
+  <text x="148" y="316" text-anchor="middle" font-size="22" font-weight="700" fill="#FFFFFF">3</text>
+  <text x="184" y="300" font-size="22" font-weight="700" fill="#0F172A">생각하기 <tspan font-size="17" font-weight="400" fill="#475569" dx="8">Think It Through</tspan></text>
+  <text x="184" y="328" font-size="18" fill="#0F172A">미션과 장면을 대조해 계획 수립</text>
+
+  <!-- Step 4 -->
+  <rect x="112" y="368" width="560" height="72" rx="12" fill="#DCFCE7" stroke="#16A34A" stroke-width="2"/>
+  <circle cx="148" cy="404" r="20" fill="#16A34A"/>
+  <text x="148" y="412" text-anchor="middle" font-size="22" font-weight="700" fill="#FFFFFF">4</text>
+  <text x="184" y="396" font-size="22" font-weight="700" fill="#0F172A">행동하기 <tspan font-size="17" font-weight="400" fill="#475569" dx="8">Take Action</tspan></text>
+  <text x="184" y="424" font-size="18" fill="#0F172A">계획의 첫 단계 실행: 도구를 골라 호출</text>
+
+  <!-- Step 5 -->
+  <rect x="112" y="464" width="560" height="72" rx="12" fill="#EDE9FE" stroke="#7C3AED" stroke-width="2"/>
+  <circle cx="148" cy="500" r="20" fill="#7C3AED"/>
+  <text x="148" y="508" text-anchor="middle" font-size="22" font-weight="700" fill="#FFFFFF">5</text>
+  <text x="184" y="492" font-size="22" font-weight="700" fill="#0F172A">관찰·반복 <tspan font-size="17" font-weight="400" fill="#475569" dx="8">Observe and Iterate</tspan></text>
+  <text x="184" y="520" font-size="18" fill="#0F172A">결과를 컨텍스트에 추가하고 3단계로 복귀</text>
+
+  <!-- arrows down -->
+  <line x1="392" y1="154" x2="392" y2="174" stroke="#64748B" stroke-width="2.5" marker-end="url(#a2)"/>
+  <line x1="392" y1="250" x2="392" y2="270" stroke="#64748B" stroke-width="2.5" marker-end="url(#a2)"/>
+  <line x1="392" y1="346" x2="392" y2="366" stroke="#64748B" stroke-width="2.5" marker-end="url(#a2)"/>
+  <line x1="392" y1="442" x2="392" y2="462" stroke="#64748B" stroke-width="2.5" marker-end="url(#a2)"/>
+
+  <!-- loop back from 5 to 3 -->
+  <path d="M112,500 H64 V308 H108" fill="none" stroke="#64748B" stroke-width="2.5" marker-end="url(#a2)"/>
+
+  <!-- note -->
+  <text x="704" y="374" font-size="18" fill="#475569">미션이 달성될 때까지</text>
+  <text x="704" y="400" font-size="18" fill="#475569">3 → 4 → 5를 반복</text>
+
+  <!-- exit -->
+  <line x1="674" y1="500" x2="726" y2="500" stroke="#64748B" stroke-width="2.5" marker-end="url(#a2)"/>
+  <rect x="728" y="464" width="192" height="72" rx="12" fill="#F1F5F9" stroke="#94A3B8" stroke-width="2"/>
+  <text x="824" y="492" text-anchor="middle" font-size="18" fill="#475569">미션 달성</text>
+  <text x="824" y="520" text-anchor="middle" font-size="22" font-weight="700" fill="#0F172A">최종 답</text>
+
+  <!-- legend -->
+  <text x="40" y="598" font-size="17" fill="#475569">주체</text>
+  <rect x="112" y="582" width="20" height="20" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="2"/>
+  <text x="140" y="598" font-size="17" fill="#475569">시작 (사용자·트리거)</text>
+  <rect x="360" y="582" width="20" height="20" rx="4" fill="#EDE9FE" stroke="#7C3AED" stroke-width="2"/>
+  <text x="388" y="598" font-size="17" fill="#475569">오케스트레이션</text>
+  <rect x="548" y="582" width="20" height="20" rx="4" fill="#DBEAFE" stroke="#2563EB" stroke-width="2"/>
+  <text x="576" y="598" font-size="17" fill="#475569">모델</text>
+  <rect x="646" y="582" width="20" height="20" rx="4" fill="#DCFCE7" stroke="#16A34A" stroke-width="2"/>
+  <text x="674" y="598" font-size="17" fill="#475569">도구</text>
+</svg>

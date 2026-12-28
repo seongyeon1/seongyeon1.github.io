@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 520" width="960" height="520" role="img" font-family="Pretendard, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif">
+  <title>Agent Ops 다섯 가지 실천의 순환</title>
+  <desc>KPI 정하기, LM 심사, 버전 비교, trace 읽기, 사용자 피드백의 순서로 이어지고 피드백은 평가 데이터셋으로 되돌아간다.</desc>
+  <rect width="960" height="520" fill="#FFFFFF"/>
+  <defs>
+    <marker id="a4" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#64748B"/>
+    </marker>
+  </defs>
+  <text x="40" y="48" font-size="26" font-weight="700" fill="#0F172A">Agent Ops: 평가와 피드백이 도는 고리</text>
+
+  <!-- row 1 -->
+  <rect x="40" y="88" width="256" height="128" rx="12" fill="#DBEAFE" stroke="#2563EB" stroke-width="2"/>
+  <text x="168" y="126" text-anchor="middle" font-size="22" font-weight="700" fill="#0F172A">1. KPI 정하기</text>
+  <text x="168" y="162" text-anchor="middle" font-size="18" fill="#0F172A">달성률·만족도·지연</text>
+  <text x="168" y="188" text-anchor="middle" font-size="18" fill="#0F172A">비용·비즈니스 영향</text>
+
+  <rect x="352" y="88" width="256" height="128" rx="12" fill="#DBEAFE" stroke="#2563EB" stroke-width="2"/>
+  <text x="480" y="126" text-anchor="middle" font-size="22" font-weight="700" fill="#0F172A">2. LM 심사</text>
+  <text x="480" y="162" text-anchor="middle" font-size="18" fill="#0F172A">골든 데이터셋을</text>
+  <text x="480" y="188" text-anchor="middle" font-size="18" fill="#0F172A">루브릭으로 채점</text>
+
+  <rect x="664" y="88" width="256" height="128" rx="12" fill="#DBEAFE" stroke="#2563EB" stroke-width="2"/>
+  <text x="792" y="126" text-anchor="middle" font-size="22" font-weight="700" fill="#0F172A">3. 버전 비교</text>
+  <text x="792" y="162" text-anchor="middle" font-size="18" fill="#0F172A">프로덕션 버전과 비교</text>
+  <text x="792" y="188" text-anchor="middle" font-size="18" fill="#0F172A">후 A/B 점진 배포</text>
+
+  <line x1="298" y1="152" x2="350" y2="152" stroke="#64748B" stroke-width="2.5" marker-end="url(#a4)"/>
+  <line x1="610" y1="152" x2="662" y2="152" stroke="#64748B" stroke-width="2.5" marker-end="url(#a4)"/>
+
+  <!-- row 2 -->
+  <line x1="792" y1="218" x2="792" y2="302" stroke="#64748B" stroke-width="2.5" marker-end="url(#a4)"/>
+  <text x="808" y="266" font-size="18" fill="#475569">문제 발견</text>
+
+  <rect x="664" y="304" width="256" height="128" rx="12" fill="#EDE9FE" stroke="#7C3AED" stroke-width="2"/>
+  <text x="792" y="342" text-anchor="middle" font-size="22" font-weight="700" fill="#0F172A">4. trace 읽기</text>
+  <text x="792" y="378" text-anchor="middle" font-size="18" fill="#0F172A">지표 하락 시 단계별</text>
+  <text x="792" y="404" text-anchor="middle" font-size="18" fill="#0F172A">기록으로 원인 추적</text>
+
+  <line x1="662" y1="368" x2="610" y2="368" stroke="#64748B" stroke-width="2.5" marker-end="url(#a4)"/>
+
+  <rect x="352" y="304" width="256" height="128" rx="12" fill="#DCFCE7" stroke="#16A34A" stroke-width="2"/>
+  <text x="480" y="342" text-anchor="middle" font-size="22" font-weight="700" fill="#0F172A">5. 사용자 피드백</text>
+  <text x="480" y="378" text-anchor="middle" font-size="18" fill="#0F172A">버그·엄지 아래를</text>
+  <text x="480" y="404" text-anchor="middle" font-size="18" fill="#0F172A">재현해 테스트 케이스로</text>
+
+  <line x1="480" y1="302" x2="480" y2="218" stroke="#16A34A" stroke-width="2.5" marker-end="url(#a4)"/>
+  <text x="496" y="266" font-size="18" font-weight="700" fill="#16A34A">평가셋에 영구 추가</text>
+
+  <!-- key note -->
+  <rect x="40" y="304" width="256" height="128" rx="12" fill="#FEF3C7" stroke="#D97706" stroke-width="2"/>
+  <text x="168" y="342" text-anchor="middle" font-size="22" font-weight="700" fill="#0F172A">핵심</text>
+  <text x="168" y="378" text-anchor="middle" font-size="18" fill="#0F172A">사고가 날 때마다</text>
+  <text x="168" y="404" text-anchor="middle" font-size="18" fill="#0F172A">평가셋이 두꺼워진다</text>
+
+  <!-- legend -->
+  <rect x="40" y="466" width="20" height="20" rx="4" fill="#DBEAFE" stroke="#2563EB" stroke-width="2"/>
+  <text x="68" y="482" font-size="17" fill="#475569">측정과 비교</text>
+  <rect x="220" y="466" width="20" height="20" rx="4" fill="#EDE9FE" stroke="#7C3AED" stroke-width="2"/>
+  <text x="248" y="482" font-size="17" fill="#475569">원인 추적</text>
+  <rect x="380" y="466" width="20" height="20" rx="4" fill="#DCFCE7" stroke="#16A34A" stroke-width="2"/>
+  <text x="408" y="482" font-size="17" fill="#475569">피드백 순환</text>
+  <rect x="560" y="466" width="20" height="20" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="2"/>
+  <text x="588" y="482" font-size="17" fill="#475569">핵심 원칙</text>
+</svg>

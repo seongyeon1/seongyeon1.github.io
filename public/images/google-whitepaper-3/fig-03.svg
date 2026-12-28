@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 568" width="960" height="568" role="img" font-family="Pretendard, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif">
+  <title>스킬의 네 가지 실패 모드</title>
+  <desc>트리거 실패와 실행 실패는 단일 턴 수준에서, 토큰 예산 실패와 회귀는 여러 스킬이 무거운 프로덕션 부하에서 상호작용할 때만 드러난다.</desc>
+  <rect width="960" height="568" fill="#FFFFFF"/>
+  <text x="40" y="48" font-size="26" font-weight="700" fill="#0F172A">스킬이 실패하는 네 가지 방식</text>
+
+  <rect x="40" y="80" width="424" height="56" rx="12" fill="#2563EB"/>
+  <text x="252" y="116" font-size="20" font-weight="700" fill="#FFFFFF" text-anchor="middle">단일 턴 수준에서 드러남</text>
+  <rect x="496" y="80" width="424" height="56" rx="12" fill="#DC2626"/>
+  <text x="708" y="116" font-size="20" font-weight="700" fill="#FFFFFF" text-anchor="middle">프로덕션 부하에서만 드러남</text>
+
+  <rect x="40" y="152" width="424" height="160" rx="12" fill="#DBEAFE" stroke="#2563EB" stroke-width="2"/>
+  <text x="64" y="188" font-size="22" font-weight="700" fill="#0F172A">Trigger Failure</text>
+  <text x="64" y="224" font-size="18" fill="#0F172A">잘못된 스킬이 발동하거나,</text>
+  <text x="64" y="250" font-size="18" fill="#0F172A">맞는 스킬이 발동하지 않음</text>
+  <text x="64" y="292" font-size="18" font-weight="700" fill="#2563EB">드러나는 곳: 라우팅 로그</text>
+
+  <rect x="40" y="328" width="424" height="160" rx="12" fill="#DBEAFE" stroke="#2563EB" stroke-width="2"/>
+  <text x="64" y="364" font-size="22" font-weight="700" fill="#0F172A">Execution Failure</text>
+  <text x="64" y="400" font-size="18" fill="#0F172A">올바르게 발동했지만 출력이나</text>
+  <text x="64" y="426" font-size="18" fill="#0F172A">도구 호출이 틀림</text>
+  <text x="64" y="468" font-size="18" font-weight="700" fill="#2563EB">드러나는 곳: 출력 품질</text>
+
+  <rect x="496" y="152" width="424" height="160" rx="12" fill="#FEE2E2" stroke="#DC2626" stroke-width="2"/>
+  <text x="520" y="188" font-size="22" font-weight="700" fill="#0F172A">Token Budget Failure</text>
+  <text x="520" y="224" font-size="18" fill="#0F172A">거대한 스킬 본문이 컨텍스트를 채워</text>
+  <text x="520" y="250" font-size="18" fill="#0F172A">무관한 턴의 성능이 떨어짐</text>
+  <text x="520" y="292" font-size="18" font-weight="700" fill="#DC2626">드러나는 곳: 현실적인 컨텍스트 부하</text>
+
+  <rect x="496" y="328" width="424" height="160" rx="12" fill="#FEE2E2" stroke="#DC2626" stroke-width="2"/>
+  <text x="520" y="364" font-size="22" font-weight="700" fill="#0F172A">Regression</text>
+  <text x="520" y="400" font-size="18" fill="#0F172A">새 스킬이 기존 스킬과 겹쳐</text>
+  <text x="520" y="426" font-size="18" fill="#0F172A">잘 되던 라우팅을 깨뜨림</text>
+  <text x="520" y="468" font-size="18" font-weight="700" fill="#DC2626">드러나는 곳: 라이브러리 전체 실행</text>
+
+  <text x="480" y="536" font-size="18" fill="#475569" text-anchor="middle">SkillsBench(작업 84개): 19%는 스킬이 있을 때 더 나빴다</text>
+</svg>

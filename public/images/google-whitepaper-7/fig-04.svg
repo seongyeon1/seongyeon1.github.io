@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 496" width="960" height="496" role="img" font-family="Pretendard, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif">
+<title>비용 구조 비교: 초기 투자와 운영 비용</title>
+<desc>바이브 코딩은 초기 투자(CapEx)가 낮고 운영 비용(OpEx)이 높으며, 에이전틱 엔지니어링은 초기 투자가 높고 운영 비용이 낮다는 정성적 비교.</desc>
+<rect width="960" height="496" fill="#FFFFFF"/>
+<text x="40" y="48" font-size="26" font-weight="700" fill="#0F172A">비용 구조: 초기 투자 vs 운영 비용</text>
+
+<rect x="224" y="80" width="336" height="48" rx="12" fill="#FEF3C7" stroke="#D97706" stroke-width="2"/>
+<text x="392" y="112" font-size="22" font-weight="700" fill="#0F172A" text-anchor="middle">바이브 코딩</text>
+<rect x="584" y="80" width="336" height="48" rx="12" fill="#DCFCE7" stroke="#16A34A" stroke-width="2"/>
+<text x="752" y="112" font-size="22" font-weight="700" fill="#0F172A" text-anchor="middle">에이전틱 엔지니어링</text>
+
+<text x="40" y="212" font-size="22" font-weight="700" fill="#0F172A">CapEx</text>
+<text x="40" y="240" font-size="18" fill="#475569">초기 투자</text>
+<text x="40" y="356" font-size="22" font-weight="700" fill="#0F172A">OpEx</text>
+<text x="40" y="384" font-size="18" fill="#475569">운영 비용</text>
+
+<rect x="224" y="152" width="336" height="128" rx="12" fill="#F8FAFC" stroke="#D97706" stroke-width="2"/>
+<rect x="244" y="176" width="72" height="24" rx="6" fill="#D97706"/>
+<text x="332" y="196" font-size="22" font-weight="700" fill="#0F172A">낮음</text>
+<text x="244" y="240" font-size="18" fill="#475569">시스템 설계에 시간을 안 씀</text>
+
+<rect x="584" y="152" width="336" height="128" rx="12" fill="#F8FAFC" stroke="#16A34A" stroke-width="2"/>
+<rect x="604" y="176" width="216" height="24" rx="6" fill="#16A34A"/>
+<text x="832" y="196" font-size="22" font-weight="700" fill="#0F172A">높음</text>
+<text x="604" y="232" font-size="18" fill="#475569">API 스키마, 결정적 테스트,</text>
+<text x="604" y="258" font-size="18" fill="#475569">컨텍스트 구조화</text>
+
+<rect x="224" y="296" width="336" height="128" rx="12" fill="#F8FAFC" stroke="#D97706" stroke-width="2"/>
+<rect x="244" y="320" width="216" height="24" rx="6" fill="#D97706"/>
+<text x="472" y="340" font-size="22" font-weight="700" fill="#0F172A">높음</text>
+<text x="244" y="376" font-size="18" fill="#475569">토큰 소각, 유지보수 세금,</text>
+<text x="244" y="402" font-size="18" fill="#475569">보안 수정 비용</text>
+
+<rect x="584" y="296" width="336" height="128" rx="12" fill="#F8FAFC" stroke="#16A34A" stroke-width="2"/>
+<rect x="604" y="320" width="72" height="24" rx="6" fill="#16A34A"/>
+<text x="692" y="340" font-size="22" font-weight="700" fill="#0F172A">낮음</text>
+<text x="604" y="376" font-size="18" fill="#475569">기능을 내고 유지하는</text>
+<text x="604" y="402" font-size="18" fill="#475569">한계 비용이 크게 하락</text>
+
+<text x="480" y="464" font-size="17" fill="#475569" text-anchor="middle">막대 길이는 높고 낮음의 정성적 표현이며 백서는 비용 수치를 제시하지 않는다</text>
+</svg>
