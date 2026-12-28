@@ -12628,3 +12628,107 @@
 - suggested-category: project
 - suggested-tags: [computer-use, voice-agent, macos, open-source]
 - status: idea
+
+### 2026-12-28 — RSIBench: agent는 자기 harness를 스스로 개선할 수 있나
+- type: paper
+- source: https://arxiv.org/abs/2612.41450
+- why-now: 가중치를 고정하고 Pi harness만 라운드마다 개정하는 RSI 벤치마크. harness 엔지니어링이 RSI의 현실적 경로인지 정량화.
+- angle: "harness 자기개선은 일반화되나" — 루프 설계, 효과 있는 harness 변경 유형, unseen task 일반화 결과, 우리 harness 운영 시사점.
+- difficulty: medium
+- freshness: 5
+- practicality: 5
+- confidence: 4
+- suggested-category: paper-review
+- suggested-tags: [harness, self-improvement, agent-eval, rsi]
+- status: idea
+
+### 2026-12-28 — Cross-Carrier Composition Attacks: skill·memory·MCP 조합이 만드는 새 공격면
+- type: paper
+- source: https://arxiv.org/abs/2612.41397
+- why-now: 개별 심사는 통과한 skill과 MCP tool이 함께 쓰일 때만 보안 경계를 깨는 공격 클래스와 CrossCraft red-teaming 프레임워크 제시.
+- angle: "플러그인 단위 보안 심사로는 부족하다" — 위협 모델, 공격 분해 방식, 조합 단위 방어 체크리스트.
+- difficulty: medium
+- freshness: 5
+- practicality: 5
+- confidence: 4
+- suggested-category: paper-review
+- suggested-tags: [agent-security, mcp, skills, red-teaming]
+- status: idea
+
+### 2026-12-28 — GraphRAG Without a Graph Database: 검색엔진 하나로 triplet 이중 인덱스
+- type: paper
+- source: https://arxiv.org/abs/2612.40121
+- why-now: 26K 한국어 고객지원 코퍼스에서 그래프 DB 없이 triplet을 별도 인덱스로 두는 것만으로 GraphRAG식 이득. 본문 inline은 오히려 성능 하락.
+- angle: "GraphRAG를 그래프 없이" — inline vs 별도 인덱스 비교, BM25+dense+reranker 파이프라인, 실무 도입 판단.
+- difficulty: low
+- freshness: 5
+- practicality: 5
+- confidence: 4
+- suggested-category: paper-review
+- suggested-tags: [rag, graphrag, hybrid-search, korean]
+- status: idea
+
+### 2026-12-28 — What Matters Under a Token Budget? 대화 메모리 검색의 실전 변수
+- type: paper
+- source: https://arxiv.org/abs/2612.40094
+- why-now: 512~8192 토큰 예산에서 LongMemEval/LoCoMo로 후보 풀·reranking·메모리 표현을 분리 측정. 512 토큰에서 cross-encoder rerank가 +22.6pp.
+- angle: "메모리는 저장보다 고르기" — 예산별 무엇이 효과적인지, zero-shot rerank vs SFT, agent memory 설계 체크리스트.
+- difficulty: medium
+- freshness: 5
+- practicality: 5
+- confidence: 4
+- suggested-category: paper-review
+- suggested-tags: [agent-memory, reranking, long-context, eval]
+- status: idea
+
+### 2026-12-28 — Ask2Attack: tool description 재작성으로 LLM의 tool 선택을 조작하기
+- type: paper
+- source: https://arxiv.org/abs/2612.40575
+- why-now: 모델의 자기보고 선호를 끌어내 중립적으로 보이는 tool description을 재작성, MCP 마켓플레이스식 tool 선택을 편향시킴.
+- angle: "tool SEO는 공격이다" — 공격 파이프라인, 탐지 어려움, MCP registry·tool router 방어 관점.
+- difficulty: medium
+- freshness: 5
+- practicality: 4
+- confidence: 4
+- suggested-category: paper-review
+- suggested-tags: [tool-use, mcp, agent-security]
+- status: idea
+
+### 2026-12-28 — A Good Hunch: search agent는 결과를 보기 전에 답을 쿼리에 써 넣는다
+- type: paper
+- source: https://arxiv.org/abs/2612.40000
+- why-now: 1,499 세션 분석: 첫 쿼리에 정답 숫자가 34~61% 포함되고 검색은 그 숫자를 되돌려준다. '검색으로 확인했다'의 근거력 의문.
+- angle: "검색 확증 편향" — 실험 설계, 결과가 말하는 grounding 한계, deep research agent 평가 시 주의점.
+- difficulty: low
+- freshness: 5
+- practicality: 4
+- confidence: 3
+- suggested-category: paper-review
+- suggested-tags: [search-agent, grounding, eval, deep-research]
+- status: idea
+
+### 2026-12-28 — yetone/alma: herdr용 멀티 플랫폼 agent harness·GUI 클라이언트
+- type: tech
+- source: https://github.com/yetone/alma
+- why-now: 공개 2주 내 6.8k stars. 데스크톱~모바일을 아우르는 agent harness 겸 GUI로, 터미널 멀티세션 오케스트레이션 흐름을 보여줌.
+- angle: "agent harness를 GUI로 감싸기" — 아키텍처, herdr 연동 구조, 세션/권한 모델, 기존 harness들과 비교.
+- difficulty: medium
+- freshness: 5
+- practicality: 4
+- confidence: 3
+- suggested-category: project
+- suggested-tags: [agent-harness, orchestration, open-source]
+- status: idea
+
+### 2026-12-28 — PaperDraw: Claude Code·Codex가 논문 figure·table을 그리는 harness
+- type: tech
+- source: https://github.com/xzx34/PaperDraw
+- why-now: 1.2k stars 신규 repo. coding agent를 도메인 작업(논문 도식) harness로 묶는 실제 사례.
+- angle: "도메인 harness 만들기" — skill/템플릿 구조, 검증 루프, 블로그 다이어그램 워크플로 적용 실험.
+- difficulty: low
+- freshness: 5
+- practicality: 4
+- confidence: 3
+- suggested-category: project
+- suggested-tags: [claude-code, agent-harness, research-tools]
+- status: idea

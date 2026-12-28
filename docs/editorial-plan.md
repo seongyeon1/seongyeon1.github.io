@@ -592,6 +592,10 @@
 | 아이디어 | 미정 | [논문 리뷰] 에이전트를 더 붙이면 무엇을 얻나 — single vs multi-agent 통제 비교 | paper-review | Agent/MCP 실전 | | arXiv 2612.28759 — 동일 예산 비교, 이득 나는 과제 유형, multi-agent 도입 판단표 |
 | 아이디어 | 미정 | [논문 리뷰] Delegation Is the Attack Surface — coding agent prompt injection은 위조 문제 | paper-review | Agent/MCP 실전 | | arXiv 2612.26127 — 위임 범위와 순응 스위치, 문구 필터 한계, 권한 분리 방어 체크리스트 |
 | 아이디어 | 미정 | [도구 소개] Ageval — 수 시간짜리 agent를 평가하는 durable eval harness | tutorial | AI 평가/운영 | | arXiv 2612.28044 — 상태 영속화·재개, 모델/harness/환경 분리, 기존 eval 도구 비교 |
+| 아이디어 | 미정 | [논문 리뷰] RSIBench — agent는 자기 harness를 스스로 개선할 수 있나 | paper-review | AI 평가/운영 | | arXiv 2612.41450 — 가중치 고정 harness 개정 루프, 효과 있는 변경 유형, 일반화 |
+| 아이디어 | 미정 | [논문 리뷰] Cross-Carrier Composition Attacks — skill·memory·MCP 조합 공격면 | paper-review | Agent/MCP 실전 | | arXiv 2612.41397 — 개별 심사 통과 컴포넌트 조합 위반, CrossCraft, 조합 단위 방어 |
+| 아이디어 | 미정 | [논문 리뷰] 그래프 DB 없는 GraphRAG — triplet 이중 인덱스 | paper-review | RAG 실전 | | arXiv 2612.40121 — 한국어 고객지원 코퍼스, inline vs 별도 인덱스, 하이브리드 검색 |
+| 아이디어 | 미정 | [논문 리뷰] 토큰 예산 아래 대화 메모리 검색 — 무엇이 효과적인가 | paper-review | Agent/MCP 실전 | | arXiv 2612.40094 — 후보 풀·rerank·표현 분리 측정, 예산별 설계 체크리스트 |
 | 발행완료 | 2026-09-01 | [논문 리뷰] SARA — tool output이 command가 될 때 권한을 분리하는 법 | paper-review | Agent/MCP 실전 | | `content/posts/2026-09-01-sara-runtime-authorization-tool-agents.mdx` — 자동 발행 완료, arXiv 2608.27146, action induction과 execution authority 분리, Action Probe, No-History-Promotion, side-effect tool authorization gate 설계 |
 
 
